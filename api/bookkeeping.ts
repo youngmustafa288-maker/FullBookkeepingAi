@@ -1,5 +1,5 @@
 import type {VercelRequest,VercelResponse} from '@vercel/node'
-import {authorise} from '../server/bookkeeping-auth'
+import {authorise} from '../server/bookkeeping-auth.js'
 import {requireSuccessfulRead,requireWorkspaceState} from '../server/bookkeeping-read.mjs'
 import {applyAction,newState} from '../src/bookkeeping/engine.mjs'
 export default async function handler(req:VercelRequest,res:VercelResponse){

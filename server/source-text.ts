@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs'
-import {runDocumentOcr} from './ocr'
+import {runDocumentOcr} from './ocr.js'
 function guardXlsx(buffer:Buffer){
  let total=0,files=0
  for(let i=0;i+46<buffer.length;i++)if(buffer.readUInt32LE(i)===0x02014b50){total+=buffer.readUInt32LE(i+24);files++;if(total>25_000_000||files>3000)throw Error('Workbook is too large after extraction. Export the relevant sheets as CSV.');i+=45+buffer.readUInt16LE(i+28)+buffer.readUInt16LE(i+30)+buffer.readUInt16LE(i+32)}

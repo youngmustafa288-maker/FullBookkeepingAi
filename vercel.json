@@ -11,18 +11,20 @@
   ],
   "functions": {
     "api/bookkeeping.ts": {
-      "includeFiles": "src/bookkeeping/**",
+      "includeFiles": "{src/bookkeeping/**,server/**}",
       "maxDuration": 60
     },
     "api/process.ts": {
-      "includeFiles": "{workflow/references/**,src/bookkeeping/**}",
+      "includeFiles": "{workflow/references/**,src/bookkeeping/**,server/**}",
       "maxDuration": 60
     },
     "api/generate-config.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "server/**"
     },
     "api/ocr.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "server/**"
     }
   }
 }

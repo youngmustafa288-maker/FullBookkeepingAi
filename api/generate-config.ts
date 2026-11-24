@@ -1,7 +1,7 @@
 import type {VercelRequest,VercelResponse} from '@vercel/node'
-import {authorise} from '../server/bookkeeping-auth'
-import {askJson} from '../server/ai'
-import {sourceText} from '../server/source-text'
+import {authorise} from '../server/bookkeeping-auth.js'
+import {askJson} from '../server/ai.js'
+import {sourceText} from '../server/source-text.js'
 const slots=['profile','vendors','glCodes','policies']
 export default async function handler(req:VercelRequest,res:VercelResponse){
  res.setHeader('Cache-Control','no-store');if(req.method!=='POST')return res.status(405).json({error:'Method not allowed.'})

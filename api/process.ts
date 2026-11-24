@@ -1,8 +1,8 @@
 import type {VercelRequest,VercelResponse} from '@vercel/node'
 import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
-import {authorise} from '../server/bookkeeping-auth'
-import {askJson} from '../server/ai'
+import {authorise} from '../server/bookkeeping-auth.js'
+import {askJson} from '../server/ai.js'
 import {allowedCaseActions,validateCaseActions} from '../src/bookkeeping/cases.mjs'
 import {parseChart} from '../src/bookkeeping/ledger.mjs'
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting'}
