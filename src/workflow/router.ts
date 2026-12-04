@@ -1,23 +1,15 @@
-import common from '../../workflow/references/common.md?raw'
-import receipt from '../../workflow/references/receipt.md?raw'
-import invoice from '../../workflow/references/invoice.md?raw'
-import bankReconciliation from '../../workflow/references/bank-reconciliation.md?raw'
-import reporting from '../../workflow/references/reporting.md?raw'
-import purchaseExpenses from '../../workflow/references/purchase-expenses.md?raw'
-import salesCollections from '../../workflow/references/sales-collections.md?raw'
-import claimsPettyCash from '../../workflow/references/claims-petty-cash.md?raw'
-import payrollInputs from '../../workflow/references/payroll-inputs.md?raw'
+import rules from '../../workflow/references/rules.md?raw'
 import type { WorkflowId } from '../types'
 
-const taskReferences: Record<WorkflowId, string> = {
-  receipt,
-  invoice,
-  'purchase-expenses': purchaseExpenses,
-  'sales-collections': salesCollections,
-  'claims-petty-cash': claimsPettyCash,
-  'payroll-inputs': payrollInputs,
-  'bank-reconciliation': bankReconciliation,
-  reporting,
+const taskReferences: Record<WorkflowId, true> = {
+  receipt: true,
+  invoice: true,
+  'purchase-expenses': true,
+  'sales-collections': true,
+  'claims-petty-cash': true,
+  'payroll-inputs': true,
+  'bank-reconciliation': true,
+  reporting: true,
 }
 
 export interface ClientContextFiles {
@@ -30,8 +22,8 @@ export interface ClientContextFiles {
 /** Builds the only context shape accepted by the server-side execution adapter. */
 export function buildWorkflowContext(task: WorkflowId, client: ClientContextFiles) {
   return [
-    '# Common rules', common,
-    `# Selected task: ${task}`, taskReferences[task],
+    '# Rules', rules,
+    `# Current job: ${task}`,
     '# Client profile', client.profile,
     '# Approved vendor mappings', client.vendors,
     '# Allowed GL codes', client.glCodes,

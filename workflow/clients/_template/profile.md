@@ -4,6 +4,7 @@
 - `legal_name`: Replace Me Sdn Bhd
 - `currency`: MYR
 - `tax_regime`: SST
+- `accounting_software`: replace-me (sql-account, autocount, xero, quickbooks, bukku or generic-journal)
 - `timezone`: Asia/Kuala_Lumpur
 - `bank_adapters`: []
 
