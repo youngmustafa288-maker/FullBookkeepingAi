@@ -5,6 +5,7 @@ import {authorise} from '../server/bookkeeping-auth.js'
 import {askJson} from '../server/ai.js'
 import {allowedCaseActions,validateCaseActions} from '../src/bookkeeping/cases.mjs'
 import {parseChart} from '../src/bookkeeping/ledger.mjs'
+import {scopeRecords} from '../src/bookkeeping/scope.mjs'
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting'}
 const contract=`You are the bookkeeping assistant inside the user's existing drag-and-drop/chat workspace. Keep transaction subtypes internal and send changes to the Review Queue. Never instruct the user to navigate 16 new workflows.
 Return {message:string,extracted_fields:object,confidence:number|null,warnings:string[],missing_evidence:string[],blocked:boolean,actions:[{type:string,payload:object}]}.
@@ -26,11 +27,13 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const {userDb}=await authorise(req,companyId);const {data,error}=await userDb.from('bookkeeping_workspaces').select('state').eq('company_id',companyId).maybeSingle();if(error)throw error
   const state=data?.state,context=state?.contexts
   if(!context||['profile','vendors','glCodes','policies'].some(k=>!context[k]?.trim()))return res.status(422).json({error:'Upload the company setup records in Client configuration before processing transactions. The internal company context is incomplete.'})
-  if((state.documents?.length||0)>1500||(state.allocations?.length||0)>3000)return res.status(422).json({error:'This workspace needs scoped ledger retrieval before reliable AI analysis. No partial balance check was performed.'})
+  if((state.documents?.length||0)>50000||(state.allocations?.length||0)>100000)return res.status(422).json({error:'This workspace is too large for one review. Split it by period first. No partial balance check was performed.'})
   const rules=await readFile(join(process.cwd(),'workflow/references/rules.md'),'utf8')
   const reviewedChart=[...parseChart(context.glCodes).values()].filter(a=>a.active).map(({code,name,type})=>({code,name,type}));
   const history=Array.isArray(conversation)?conversation.slice(-20).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content||'').slice(0,15000)})):[]
-  const {result,model}=await askJson([rules,`Current job: ${task}`,contract].join('\n\n'),{company_context:context,approved_active_gl_codes:reviewedChart,source:ocrData||null,conversation:history,available_records:{documents:state.documents||[],allocations:state.allocations||[],releases:state.reversals||[],goods:state.goods||[],bankRows:state.bankRows||[],matches:state.matches||[],journals:state.journals||[],pending_cases:(state.cases||[]).filter((c:{status:string})=>c.status==='pending')},available_action_types:allowedCaseActions})
+  // Fixed parts first (rules, contract, client profile) so the provider can cache them; per-request parts last.
+  const records=scopeRecords(state,JSON.stringify({ocrData,conversation:history}))
+  const {result,model}=await askJson([rules,contract].join('\n\n'),{company_context:context,approved_active_gl_codes:reviewedChart,available_action_types:allowedCaseActions,current_job:task,available_records:records,conversation:history,source:ocrData||null})
   const actions=validateCaseActions(result.actions||[])
   return res.json({task,result:{...result,actions},model_used:model,confidence:typeof result.confidence==='number'?Math.max(0,Math.min(1,result.confidence)):null,status:'draft',external_posted:false})
  }catch(e){const err=e as Error&{status?:number};return res.status(err.status||400).json({error:err.name==='AbortError'?'AI timed out. No records were approved.':err.message})}

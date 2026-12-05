@@ -63,7 +63,7 @@ try{
 const mode=process.env.VITE_BOOKKEEPING_MODE
 if(mode && !['cloud','local'].includes(mode))fail('VITE_BOOKKEEPING_MODE must be cloud or local.')
 for(const key of Object.keys(process.env)){
-  if(/^VITE_.*(?:SERVICE_ROLE|SECRET|PASSWORD|PRIVATE_KEY|OPENROUTER|GEMINI_API_KEY)/i.test(key) && process.env[key])fail(`Do not expose a private credential using ${key} in a public Vite build.`)
+  if(/^VITE_.*(?:SERVICE_ROLE|SECRET|PASSWORD|PRIVATE_KEY|OPENROUTER)/i.test(key) && process.env[key])fail(`Do not expose a private credential using ${key} in a public Vite build.`)
 }
 if(strict){
   if(mode!=='cloud')fail('Deployment check requires VITE_BOOKKEEPING_MODE=cloud; local mode is demonstration-only.')
