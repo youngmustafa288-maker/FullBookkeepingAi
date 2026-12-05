@@ -26,7 +26,7 @@ export function ClientSetup(){
  const software=readSetting(ctx.profile,'accounting_software')
  const fileRef=useRef<HTMLInputElement>(null),uploadKind=useRef<ListKind>('gl')
  const [draft,setDraft]=useState<Draft|null>(null),[problem,setProblem]=useState(''),[saved,setSaved]=useState('')
- const [company,setCompany]=useState<Record<string,string>>(()=>Object.fromEntries(companyFields.map(f=>[f.key,readSetting(ctx.profile,f.key)||(f.key==='company'?client?.name||'':f.options?.[0]||'')])))
+ const [company,setCompany]=useState<Record<string,string>>(()=>Object.fromEntries(companyFields.map(f=>[f.key,readSetting(ctx.profile,f.key)||(f.key==='company'?client?.name||'':f.key==='sst_registered'?(client?.taxRegime==='SST'?'yes':'no'):f.options?.[0]||'')])))
  const [keys,setKeys]=useState<Record<string,string>>(()=>{
   const found=readKeyAccounts(ctx.glCodes)
   try{const chart=[...parseChart(ctx.glCodes).values()];for(const k of keyAccounts)if(!found[k.id]){const hit=chart.find(a=>a.active&&a.type===k.type&&k.re.test(a.name));if(hit)found[k.id]=hit.code}}catch{/* no chart yet */}

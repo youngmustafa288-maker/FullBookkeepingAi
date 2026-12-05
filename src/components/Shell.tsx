@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
-import {BookOpenCheck,Check,ChevronDown,FileBarChart,LogOut,Search} from 'lucide-react'
+import {BookOpenCheck,Check,ChevronDown,FileBarChart,LogOut,Plus,Search} from 'lucide-react'
 import {localMode,useBookkeeping} from '../bookkeeping/context'
 import {useApp} from '../context/AppContext'
 import {useAuth} from '../context/AuthContext'
 import type {PageId} from '../types'
 import {AiButton} from './AiButton'
+import {NewClient} from './NewClient'
 
 const nav:Array<{id:PageId;label:string}>=[
  {id:'inbox',label:'Inbox'},
@@ -19,7 +20,7 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
  const {clients,activeClientId,setActiveClientId,reviews}=useApp()
  const book=useBookkeeping()
  const {user}=useAuth()
- const [clientOpen,setClientOpen]=useState(false),[moreOpen,setMoreOpen]=useState(false),[query,setQuery]=useState('')
+ const [clientOpen,setClientOpen]=useState(false),[moreOpen,setMoreOpen]=useState(false),[query,setQuery]=useState(''),[adding,setAdding]=useState(false)
  const menuRef=useRef<HTMLDivElement>(null)
  const client=clients.find(c=>c.id===activeClientId)??clients[0]
  const pending=reviews.filter(r=>r.clientId===activeClientId).length
@@ -48,6 +49,8 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
      {clients.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())).map(c=><button key={c.id} role="menuitem" className={c.id===activeClientId?'active':''} onClick={()=>{setActiveClientId(c.id);setClientOpen(false);setQuery('')}}>
       <span className="ui-avatar" style={{background:c.color}}>{c.shortName}</span><span style={{flex:1}}>{c.name}</span>{c.id===activeClientId&&<Check size={15}/>}
      </button>)}
+     <hr/>
+     <button role="menuitem" className="ui-menu__add" onClick={()=>{setAdding(true);setClientOpen(false);setQuery('')}}><Plus size={16}/>New client</button>
     </div>}
     {moreOpen&&<div className="ui-menu ui-rise" role="menu">
      <div style={{padding:'8px 12px 10px',fontSize:13}}><strong style={{display:'block',fontWeight:500}}>{name}</strong><span className="ui-muted">{localMode?'Local demo · this browser only':'Signed in'}</span></div>
@@ -62,5 +65,6 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
   {book.error&&<div className="ui-alert" role="alert" style={{maxWidth:1120,margin:'0 auto',width:'100%'}}>{book.error}</div>}
   <main className={`ui-main ${['reports','audit'].includes(page)?'ui-main--wide ui-legacy':''}`}>{children}</main>
   <AiButton/>
+  {adding&&<NewClient onClose={()=>setAdding(false)} onCreated={()=>{setAdding(false);setPage('setup')}}/>}
  </div>
 }
