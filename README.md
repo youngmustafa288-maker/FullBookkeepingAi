@@ -1,4 +1,20 @@
-# BookAI — Restored Original AI Workspace
+# BookAI
+
+AI reads your documents and gives you files to import into your accounting software. It is an integration layer, not another accounting system.
+
+## Screens
+
+- **Inbox**: drop any mix of documents. AI sorts them by type. Tabs: Needs you, Ready to approve, Can't read, Done.
+- **Files**: every file renamed `date_party_reference` and kept by year, month and type. Download one file or a whole month as ZIP.
+- **Bank recon**: upload a statement, see statement vs books and the difference, match lines.
+- **Month-end**: accrual or cash basis, AI-suggested adjustments, schedules (prepayments, depreciation, recurring accruals), close checks.
+- **Export**: pick the software (SQL Account, AutoCount, Xero, QuickBooks, Bukku or other), check the list, download import files. Exported items are marked so they are not exported twice.
+- **Client setup**: company details, upload lists from the accounting software (chart of accounts, suppliers, customers, tax codes), key accounts and rules.
+- An AI button sits on every screen. Reports and Audit log are in the account menu.
+
+Export column layouts are best guesses until each one is checked with a test import (see `workflow/exports/`).
+
+## History
 
 Current cumulative source release: **`bookai-step8-release-gates`** (available at `/version.json` after deployment). Historical step-by-step change notes are retained below.
 

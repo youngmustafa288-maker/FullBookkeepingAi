@@ -1,4 +1,10 @@
 export type PageId =
+  | 'inbox'
+  | 'files'
+  | 'bank'
+  | 'month-end'
+  | 'export'
+  | 'setup'
   | 'dashboard'
   | 'workspace'
   | 'reports'
@@ -6,7 +12,7 @@ export type PageId =
   | 'audit'
   | 'configuration'
 
-export type WorkflowId = 'receipt' | 'invoice' | 'bank-reconciliation' | 'reporting'
+export type WorkflowId = 'receipt' | 'invoice' | 'bank-reconciliation' | 'reporting' | 'auto' | 'month-end'
   | 'purchase-expenses' | 'sales-collections' | 'claims-petty-cash' | 'payroll-inputs'
 export type WorkflowModeId = 'purchase-expenses' | 'sales-collections' | 'claims-petty-cash' | 'payroll-inputs' | 'bank-reconciliation'
 export type RecordType = 'Purchase Invoice' | 'Sales Invoice' | 'Receipt' | 'Bank Recon' | 'Customer Receipt' | 'Supplier Payment' | 'Employee Claim' | 'Reimbursement' | 'Sales Credit' | 'Supplier Credit' | 'Customer Refund' | 'Supplier Refund' | 'Other Transaction'

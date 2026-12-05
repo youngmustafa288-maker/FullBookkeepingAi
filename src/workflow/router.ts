@@ -10,6 +10,8 @@ const taskReferences: Record<WorkflowId, true> = {
   'payroll-inputs': true,
   'bank-reconciliation': true,
   reporting: true,
+  auto: true,
+  'month-end': true,
 }
 
 export interface ClientContextFiles {

@@ -1,97 +1,66 @@
-import {useBookkeeping,localMode} from '../bookkeeping/context'
-import {
-  BarChart3, Bell, BookOpenCheck, Bot, ChevronDown, ClipboardCheck, FileBarChart,
-  LayoutDashboard, LogOut, Menu, PanelLeftClose, ReceiptText, Search, Settings2,
-} from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {BookOpenCheck,Check,ChevronDown,FileBarChart,LogOut,Search} from 'lucide-react'
+import {localMode,useBookkeeping} from '../bookkeeping/context'
+import {useApp} from '../context/AppContext'
+import {useAuth} from '../context/AuthContext'
+import type {PageId} from '../types'
+import {AiButton} from './AiButton'
 
-import { useApp } from '../context/AppContext'
-import { useAuth } from '../context/AuthContext'
-import type { PageId } from '../types'
-
-const navItems: Array<{ id: PageId; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'workspace', label: 'Workflow workspace', icon: Bot },
-  { id: 'reports', label: 'Reports', icon: FileBarChart },
-  { id: 'review', label: 'Review queue', icon: ClipboardCheck },
-  { id: 'audit', label: 'Audit log', icon: BookOpenCheck },
-  { id: 'configuration', label: 'Client configuration', icon: Settings2 },
+const nav:Array<{id:PageId;label:string}>=[
+ {id:'inbox',label:'Inbox'},
+ {id:'files',label:'Files'},
+ {id:'bank',label:'Bank recon'},
+ {id:'month-end',label:'Month-end'},
+ {id:'export',label:'Export'},
+ {id:'setup',label:'Client setup'},
 ]
 
-export function Shell({ page, setPage, onSignOut, children }: { page: PageId; setPage: (page: PageId) => void; onSignOut: () => void; children: ReactNode }) {
-  const { clients, activeClientId, setActiveClientId, reviews } = useApp()
-  const book = useBookkeeping()
-  const { user } = useAuth()
-  const [clientOpen, setClientOpen] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const activeClient = clients.find((client) => client.id === activeClientId) ?? clients[0]
-  const pending = reviews.filter((review) => review.clientId === activeClientId).length
-  const title = navItems.find((item) => item.id === page)?.label ?? 'BookAI'
-  const userInitials = (user?.user_metadata?.full_name || user?.email || 'BK').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()
-  const userName = user?.user_metadata?.full_name || user?.email || 'Bookkeeper'
-
-  const navigate = (id: PageId) => {
-    setPage(id)
-    setMobileOpen(false)
-  }
-
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileOpen ? 'sidebar--open' : ''}`}>
-        <div className="brand">
-          <div className="brand__mark"><BarChart3 size={21} strokeWidth={2.4} /></div>
-          <div><strong>BookAI</strong><span>Operations ledger</span></div>
-          <button className="sidebar-close" onClick={() => setMobileOpen(false)}><PanelLeftClose size={18} /></button>
-        </div>
-
-        <div className="client-switcher">
-          <span className="client-switcher__label">Active client</span>
-          <button className="client-switcher__button" onClick={() => setClientOpen((open) => !open)}>
-            <span className="client-avatar" style={{ background: activeClient.color }}>{activeClient.shortName}</span>
-            <span><strong>{activeClient.name}</strong><small><i className={`status-dot status-dot--${activeClient.status}`} />{activeClient.status}</small></span>
-            <ChevronDown size={16} />
-          </button>
-          {clientOpen && (
-            <div className="client-menu">
-              <div className="client-menu__search"><Search size={15} /><input placeholder="Find a client" /></div>
-              {clients.map((client) => (
-                <button key={client.id} onClick={() => { setActiveClientId(client.id); setClientOpen(false) }} className={client.id === activeClientId ? 'active' : ''}>
-                  <span className="client-avatar" style={{ background: client.color }}>{client.shortName}</span>
-                  <span>{client.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <nav className="nav-list">
-          <span className="nav-list__label">Workspace</span>
-          {navItems.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={page === id ? 'active' : ''} onClick={() => navigate(id)}>
-              <Icon size={18} /><span>{label}</span>
-              {id === 'review' && pending > 0 && <em>{pending}</em>}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar__footer">
-          <div className="user-card"><span className="user-avatar">{userInitials}</span><span><strong>{userName}</strong><small>Bookkeeper</small></span></div>
-          <button className="icon-button icon-button--dark" aria-label="Log out" onClick={onSignOut}><LogOut size={17} /></button>
-        </div>
-      </aside>
-
-      <div className={`content-shell ${page === 'workspace' ? 'content-shell--workspace' : ''}`}>
-        <header className="topbar">
-          <div className="topbar__title"><button className="mobile-menu" onClick={() => setMobileOpen(true)}><Menu size={20} /></button><h1>{title}</h1></div>
-          <button className="breadcrumb-pill" onClick={() => setClientOpen((open) => !open)}><i style={{ background: activeClient.color }} />{activeClient.name}<ChevronDown size={14} /></button>
-          <div className="topbar__actions">
-            <button className="review-pill" onClick={() => navigate('review')}><ReceiptText size={15} />{pending} pending</button>
-            <button className="icon-button"><Bell size={18} /><i className="notification-dot" /></button>
-            <span className="user-avatar user-avatar--top">{userInitials}</span>
-          </div>
-        </header>
-        <div className="runtime-note">{localMode ? 'Local demonstration workspace · this browser only' : 'Company workspace'} · Approval records operational entries; external ledger posting is not connected.</div>{book.error&&<div className="notice notice--warning" role="alert" style={{margin:12}}>{book.error}</div>}<main className={page === 'workspace' ? 'main main--workspace' : 'main'}>{children}</main>
-      </div>
-    </div>
-  )
+export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(page:PageId)=>void;onSignOut:()=>void;children:ReactNode}){
+ const {clients,activeClientId,setActiveClientId,reviews}=useApp()
+ const book=useBookkeeping()
+ const {user}=useAuth()
+ const [clientOpen,setClientOpen]=useState(false),[moreOpen,setMoreOpen]=useState(false),[query,setQuery]=useState('')
+ const menuRef=useRef<HTMLDivElement>(null)
+ const client=clients.find(c=>c.id===activeClientId)??clients[0]
+ const pending=reviews.filter(r=>r.clientId===activeClientId).length
+ const name=user?.user_metadata?.full_name||user?.email||'Bookkeeper'
+ const initials=String(name).split(/[\s@.]/).filter(Boolean).map((w:string)=>w[0]).join('').slice(0,2).toUpperCase()
+ useEffect(()=>{
+  const close=(e:MouseEvent)=>{if(menuRef.current&&!menuRef.current.contains(e.target as Node)){setClientOpen(false);setMoreOpen(false)}}
+  document.addEventListener('mousedown',close);return()=>document.removeEventListener('mousedown',close)
+ },[])
+ const go=(id:PageId)=>{setPage(id);setMoreOpen(false);window.scrollTo({top:0})}
+ return <div className="ui-app">
+  <header className="ui-top ui-rise">
+   <button className="ui-brand" onClick={()=>go('inbox')} aria-label="BookAI home"><span className="ui-brand__mark"><i/></span>bookai</button>
+   <nav className="ui-nav" aria-label="Main">
+    {nav.map(item=><button key={item.id} className={page===item.id?'active':''} aria-current={page===item.id?'page':undefined} onClick={()=>go(item.id)}>{item.label}{item.id==='inbox'&&pending>0&&<em>{pending}</em>}</button>)}
+   </nav>
+   <div className="ui-top__right" ref={menuRef}>
+    <button className="ui-chip-btn" onClick={()=>{setClientOpen(o=>!o);setMoreOpen(false)}} aria-haspopup="menu" aria-expanded={clientOpen}>
+     <span className="ui-avatar" style={{background:client.color}}>{client.shortName}</span>{client.name}<ChevronDown size={14}/>
+    </button>
+    <button className="ui-chip-btn" onClick={()=>{setMoreOpen(o=>!o);setClientOpen(false)}} aria-label="Account and more" aria-haspopup="menu" aria-expanded={moreOpen}>
+     <span className="ui-avatar" style={{background:'#0b0c0e'}}>{initials||'BK'}</span>
+    </button>
+    {clientOpen&&<div className="ui-menu ui-rise" role="menu">
+     <div className="ui-composer" style={{marginBottom:6}}><Search size={15}/><input autoFocus placeholder="Find a client" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Find a client"/></div>
+     {clients.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())).map(c=><button key={c.id} role="menuitem" className={c.id===activeClientId?'active':''} onClick={()=>{setActiveClientId(c.id);setClientOpen(false);setQuery('')}}>
+      <span className="ui-avatar" style={{background:c.color}}>{c.shortName}</span><span style={{flex:1}}>{c.name}</span>{c.id===activeClientId&&<Check size={15}/>}
+     </button>)}
+    </div>}
+    {moreOpen&&<div className="ui-menu ui-rise" role="menu">
+     <div style={{padding:'8px 12px 10px',fontSize:13}}><strong style={{display:'block',fontWeight:500}}>{name}</strong><span className="ui-muted">{localMode?'Local demo · this browser only':'Signed in'}</span></div>
+     <hr/>
+     <button role="menuitem" className={page==='reports'?'active':''} onClick={()=>go('reports')}><FileBarChart size={16}/>Reports</button>
+     <button role="menuitem" className={page==='audit'?'active':''} onClick={()=>go('audit')}><BookOpenCheck size={16}/>Audit log</button>
+     <hr/>
+     <button role="menuitem" onClick={onSignOut}><LogOut size={16}/>Sign out</button>
+    </div>}
+   </div>
+  </header>
+  {book.error&&<div className="ui-alert" role="alert" style={{maxWidth:1120,margin:'0 auto',width:'100%'}}>{book.error}</div>}
+  <main className={`ui-main ${['reports','audit'].includes(page)?'ui-main--wide ui-legacy':''}`}>{children}</main>
+  <AiButton/>
+ </div>
 }

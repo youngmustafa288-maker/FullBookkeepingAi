@@ -1,0 +1,155 @@
+import {useMemo,useRef,useState} from 'react'
+import {Check,Plus,Trash2,Upload,X} from 'lucide-react'
+import {useApp} from '../context/AppContext'
+import {useBookkeeping} from '../bookkeeping/context'
+import {parseChart} from '../bookkeeping/ledger.mjs'
+import {OpeningBalances} from '../components/OpeningBalances'
+import {AiMark} from '../components/AiButton'
+import {readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
+import {partyList} from '../lib/exporters'
+import {glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
+
+type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
+const companyFields=[
+ {key:'company',label:'Company name'},
+ {key:'registration_no',label:'SSM number'},
+ {key:'financial_year_end',label:'Financial year end',placeholder:'31 December'},
+ {key:'sst_registered',label:'SST registered',options:['no','yes']},
+ {key:'basis',label:'Accounting basis',options:['accrual','cash']},
+]
+
+export function ClientSetup(){
+ const {activeClientId,clients}=useApp()
+ const {state,act,busy,error:bookError}=useBookkeeping()
+ const client=clients.find(c=>c.id===activeClientId)
+ const ctx=state.contexts
+ const software=readSetting(ctx.profile,'accounting_software')
+ const fileRef=useRef<HTMLInputElement>(null),uploadKind=useRef<ListKind>('gl')
+ const [draft,setDraft]=useState<Draft|null>(null),[problem,setProblem]=useState(''),[saved,setSaved]=useState('')
+ const [company,setCompany]=useState<Record<string,string>>(()=>Object.fromEntries(companyFields.map(f=>[f.key,readSetting(ctx.profile,f.key)||(f.key==='company'?client?.name||'':f.options?.[0]||'')])))
+ const [keys,setKeys]=useState<Record<string,string>>(()=>{
+  const found=readKeyAccounts(ctx.glCodes)
+  try{const chart=[...parseChart(ctx.glCodes).values()];for(const k of keyAccounts)if(!found[k.id]){const hit=chart.find(a=>a.active&&a.type===k.type&&k.re.test(a.name));if(hit)found[k.id]=hit.code}}catch{/* no chart yet */}
+  return found
+ })
+ const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false)
+ const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
+
+ const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
+ const counts:Record<ListKind,number>={gl:accounts.length,suppliers:partyList(ctx.vendors,'Suppliers').size,customers:partyList(ctx.vendors,'Customers').size,tax:readSection(ctx.policies,'Tax codes').split('\n').filter(l=>/^\|/.test(l)&&!/^\|\s*-|Code/.test(l)).length}
+ const rules=readRules(ctx.policies)
+ const missingKeys=keyAccounts.filter(k=>k.required&&!keys[k.id])
+ const steps=[
+  {label:'Company details',ok:Boolean(readSetting(ctx.profile,'company')&&software)},
+  {label:'Chart of accounts',ok:counts.gl>0},
+  {label:'Suppliers and customers',ok:counts.suppliers+counts.customers>0},
+  {label:'Key accounts',ok:missingKeys.length===0&&Boolean(readSection(ctx.glCodes,'Key accounts'))},
+ ]
+ const ready=steps.every(s=>s.ok)
+
+ async function run(f:()=>Promise<unknown>,msg=''){setProblem('');setSaved('');try{await f();if(msg)setSaved(msg)}catch(e){setProblem(e instanceof Error?e.message:'That did not work.')}}
+ const tick=(id:string)=>{const next={...done,[id]:!done[id]};setDone(next);try{localStorage.setItem(`bookai-setup:${activeClientId}`,JSON.stringify(next))}catch{/* private mode */}}
+
+ const saveCompany=(sw=software)=>run(async()=>{
+  let text=ctx.profile.trim()?ctx.profile:`# ${company.company||client?.name||'Company'}\n`
+  for(const f of companyFields)if(company[f.key])text=writeSetting(text,f.key,company[f.key])
+  if(sw)text=writeSetting(text,'accounting_software',sw)
+  await act('context',{slot:'profile',content:text})
+ },'Saved. AI will use this for every document.')
+
+ const pickFile=(kind:ListKind)=>{uploadKind.current=kind;fileRef.current?.click()}
+ const load=(file?:File)=>run(async()=>{if(!file)return;const grid=await readGrid(file);if(grid.length<2)throw Error('That file has no rows.');setDraft({kind:uploadKind.current,file:file.name,grid,cols:guessColumns(grid)})})
+ const draftRows=draft?rowsFrom(draft.grid,draft.cols):[]
+ const saveDraft=()=>run(async()=>{
+  if(!draft||!draftRows.length)throw Error('No rows with both a code and a name.')
+  if(draft.kind==='gl'){
+   let text=ctx.glCodes.trim()?ctx.glCodes:`# Chart of accounts\n\nSoftware: ${softwareName(software)}\nSource: ${draft.file}`
+   text=writeSection(text.split(/\r?\n/).filter(l=>!/^\s*\|/.test(l)).join('\n'),'Full list',glTable(draftRows))
+   const detected={...keys}
+   for(const k of keyAccounts)if(!detected[k.id]){const hit=draftRows.find(r=>k.re.test(r.name)&&glType(r.type,r.name)===k.type);if(hit)detected[k.id]=hit.code}
+   setKeys(detected)
+   await act('context',{slot:'glCodes',content:text})
+  }else if(draft.kind==='tax')await act('context',{slot:'policies',content:writeSection(ctx.policies,'Tax codes',taxTable(draftRows))})
+  else await act('context',{slot:'vendors',content:writeSection(ctx.vendors,draft.kind==='suppliers'?'Suppliers':'Customers',partyTable(draftRows))})
+  setDraft(null)
+ },`Saved ${draftRows.length} rows.`)
+
+ const saveKeys=()=>run(async()=>{
+  if(missingKeys.length)throw Error(`Pick: ${missingKeys.map(k=>k.label).join(', ')}.`)
+  await act('context',{slot:'glCodes',content:writeSection(ctx.glCodes,'Key accounts',keyAccountsBody(keys))})
+  if(keys.debtors&&state.controlAccounts?.customer!==keys.debtors)await act('control-map',{role:'customer',code:keys.debtors})
+  if(keys.creditors&&state.controlAccounts?.supplier!==keys.creditors)await act('control-map',{role:'supplier',code:keys.creditors})
+  if(keys.bank&&bankName.trim()&&state.controlAccounts?.banks?.[bankName.trim()]!==keys.bank)await act('control-map',{role:'bank',account:bankName.trim(),code:keys.bank})
+ },'Key accounts saved.')
+ const setRules=(next:string[])=>run(()=>act('context',{slot:'policies',content:writeRules(ctx.policies,next)}))
+
+ return <div className="ui-section">
+  <div className="ui-head">
+   <div><p className="ui-kicker">{client?.name} · {software?softwareName(software):'software not set'}</p><h1 className="ui-h1">Client setup</h1></div>
+   <div className={`ui-ready${ready?' on':''}`}><span className="ui-ai-mark"><AiMark/></span>{ready?'AI is ready for this client':`${steps.filter(s=>s.ok).length} of ${steps.length} done`}</div>
+  </div>
+
+  <div className="ui-steps">{steps.map((s,i)=><div key={s.label} className={`ui-step${s.ok?' ok':''}`}><span>{s.ok?<Check size={13}/>:i+1}</span>{s.label}</div>)}</div>
+  {problem&&problem!==bookError&&<div className="ui-alert">{problem}</div>}
+  {saved&&<div className="ui-alert ui-alert--info">{saved}</div>}
+
+  <div className="ui-card ui-form">
+   <h2 className="ui-h2"><b>1</b>Company</h2>
+   <div className="ui-chips ui-chips--wrap">{softwares.map(s=><button key={s.id} className={software===s.id?'active':''} disabled={busy} onClick={()=>saveCompany(s.id)}>{s.name}<small>{s.file}</small></button>)}</div>
+   <div className="ui-form__grid">{companyFields.map(f=><label key={f.key} className="ui-field">{f.label}
+    {f.options?<select className="ui-select" value={company[f.key]} onChange={e=>setCompany({...company,[f.key]:e.target.value})}>{f.options.map(o=><option key={o} value={o}>{o[0].toUpperCase()+o.slice(1)}</option>)}</select>
+    :<input className="ui-input" value={company[f.key]} placeholder={f.placeholder} onChange={e=>setCompany({...company,[f.key]:e.target.value})}/>}
+   </label>)}</div>
+   <div className="ui-row"><button className="ui-btn ui-btn--dark" disabled={busy} onClick={()=>saveCompany()}>Save company</button></div>
+  </div>
+
+  <div className="ui-card ui-form">
+   <h2 className="ui-h2"><b>2</b>Lists from {software?softwareName(software):'the accounting software'}</h2>
+   <p className="ui-hint">Export each list as Excel or CSV from {software?softwareName(software):'the software'}, tick it off, then upload it here. AI only uses codes from these lists.</p>
+   <div className="ui-tiles">{listKinds.map(k=><div key={k.id} className={`ui-tile ui-tile--list${counts[k.id]?' on':''}`}>
+    <button className="ui-tile__tick" aria-label={`Exported ${k.label}`} onClick={()=>tick(k.id)}>{(done[k.id]||counts[k.id]>0)&&<Check size={12}/>}</button>
+    <strong>{k.label}</strong><small>{counts[k.id]?`${counts[k.id]} loaded`:k.how}</small>
+    <button className="ui-btn ui-btn--white ui-btn--sm" disabled={busy} onClick={()=>pickFile(k.id)}><Upload size={14}/>{counts[k.id]?'Replace':'Upload'}</button>
+   </div>)}</div>
+   <input ref={fileRef} type="file" hidden accept=".csv,.xlsx,.txt" onChange={e=>{void load(e.target.files?.[0]);e.target.value=''}}/>
+   {draft&&<div className="ui-preview-list">
+    <div className="ui-spread"><strong>{draft.file} · {listKinds.find(k=>k.id===draft.kind)?.label}</strong><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></div>
+    <div className="ui-form__grid">
+     {(['code','name',...(draft.kind==='gl'?['type']:draft.kind==='tax'?['rate']:[])] as const).map(c=><label key={c} className="ui-field">{c==='code'?'Code column':c==='name'?'Name column':c==='type'?'Type column':'Rate column'}
+      <select className="ui-select" value={draft.cols[c as 'code']} onChange={e=>setDraft({...draft,cols:{...draft.cols,[c]:Number(e.target.value)}})}>
+       {c!=='code'&&c!=='name'&&<option value={-1}>None</option>}{(draft.grid[draft.cols.headerAt]||[]).map((h,i)=><option key={i} value={i}>{h||`Column ${i+1}`}</option>)}
+      </select></label>)}
+    </div>
+    <div className="ui-scroll"><table className="ui-table"><thead><tr><th>Code</th><th>Name</th>{draft.kind==='gl'&&<th>Type</th>}{draft.kind==='tax'&&<th>Rate</th>}</tr></thead>
+     <tbody>{draftRows.slice(0,6).map((r,i)=><tr key={i}><td className="ui-mono">{r.code}</td><td>{r.name}</td>{draft.kind==='gl'&&<td>{glType(r.type,r.name)}</td>}{draft.kind==='tax'&&<td>{r.rate}</td>}</tr>)}</tbody></table></div>
+    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
+   </div>}
+  </div>
+
+  <div className="ui-card ui-form">
+   <h2 className="ui-h2"><b>3</b>Key accounts</h2>
+   <p className="ui-hint">AI uses these for the standard side of each entry. Picked for you from the chart where possible.</p>
+   {accounts.length?<div className="ui-form__grid">
+    {keyAccounts.map(k=><label key={k.id} className="ui-field">{k.label}{k.required?'':' (optional)'}
+     <select className="ui-select" value={keys[k.id]||''} onChange={e=>setKeys({...keys,[k.id]:e.target.value})}><option value="">Choose</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>)}
+    <label className="ui-field">Bank name on statements<input className="ui-input" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="Maybank"/></label>
+   </div>:<div className="ui-empty">Upload the chart of accounts first.</div>}
+   {accounts.length>0&&<div className="ui-row"><button className="ui-btn ui-btn--dark" disabled={busy} onClick={saveKeys}>Save key accounts</button></div>}
+  </div>
+
+  <div className="ui-card ui-form">
+   <h2 className="ui-h2"><b>4</b>Rules</h2>
+   <p className="ui-hint">Short rules AI must follow, like "Grab is always 6200 Travel". You can also save one from any Inbox item.</p>
+   <div className="ui-filelist">{rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" disabled={busy} onClick={()=>setRules(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button></div>)}
+    {!rules.length&&<div className="ui-empty">No rules yet.</div>}</div>
+   <form className="ui-row" onSubmit={e=>{e.preventDefault();if(rule.trim()){void setRules([...rules,rule.trim()]);setRule('')}}}>
+    <input className="ui-input ui-grow" value={rule} onChange={e=>setRule(e.target.value)} placeholder="e.g. Petty cash top-ups go to 1050 Petty cash"/>
+    <button className="ui-btn ui-btn--soft" disabled={busy||!rule.trim()}><Plus size={15}/>Add rule</button>
+   </form>
+  </div>
+
+  <div className="ui-spread"><h2 className="ui-h2">Opening balances</h2><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide':'Show'}</button></div>
+  {advanced&&<div className="ui-legacy"><OpeningBalances clientId={activeClientId} currency={client?.currency||'MYR'}/></div>}
+ </div>
+}
