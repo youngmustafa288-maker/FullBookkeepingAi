@@ -17,7 +17,7 @@ const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' 
 function useCountUp(target:number){
  const [n,setN]=useState(0)
  useEffect(()=>{
-  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){setN(target);return}
+  if(typeof requestAnimationFrame!=='function'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){setN(target);return}
   let raf=0;const t0=performance.now(),from=0
   const step=(t:number)=>{const p=Math.min(1,(t-t0)/900);setN(Math.round(from+(target-from)*(1-Math.pow(1-p,3))));if(p<1)raf=requestAnimationFrame(step)}
   raf=requestAnimationFrame(step);return()=>cancelAnimationFrame(raf)

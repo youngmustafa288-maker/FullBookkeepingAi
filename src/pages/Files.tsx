@@ -52,7 +52,7 @@ export function Files(){
  async function zipMonth(){
   setBusy('zip');setNote('')
   try{
-   const files:{name:string;data:Uint8Array<ArrayBuffer>}[]=[]
+   const files:{name:string;data:Uint8Array}[]=[]
    for(const e of shown){const data=hasStoredFile(e.evidence)?await fetchFile(e):null;if(data)files.push({name:`${slug(labelFor(e.kind))}/${e.name}`,data})}
    if(!files.length){setNote('No stored files to download for this month.');return}
    saveBlob(makeZip(files),`${slug(client?.name||'client')}_${m||'files'}.zip`)
