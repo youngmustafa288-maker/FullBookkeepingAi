@@ -29,6 +29,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
    })
   }
   if(req.method!=='POST')return res.status(405).json({error:'Method not allowed.'})
+  if(req.body?.create)return res.json(await createCompany(req))
   const {companyId,revision,action}=req.body||{}
   if(typeof companyId!=='string'||!Number.isSafeInteger(revision)||!action||typeof action.id!=='string'||JSON.stringify(action).length>1_500_000)return res.status(400).json({error:'Invalid company, revision or action.'})
   const {user,admin}=await authorise(req,companyId);if(!admin)return res.status(503).json({error:'Configure the server-only service role key to save company records.'})
@@ -46,4 +47,22 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
    const status=typeof err?.status==='number'&&err.status>=400&&err.status<600?err.status:500
    return res.status(status).json({error:err?.message||'Operation failed.'})
  }
+}
+
+/** Creates a client company, makes sure the signed-in user has a profile row, and gives them access. */
+async function createCompany(req:VercelRequest){
+ const {user,admin}=await authorise(req)
+ if(!admin)throw Object.assign(Error('Configure the server-only service role key to create clients.'),{status:503})
+ const input=req.body.create||{}
+ const name=typeof input.name==='string'?input.name.trim().replace(/\s+/g,' '):''
+ if(name.length<2||name.length>120)throw Object.assign(Error('Enter a company name (2 to 120 characters).'),{status:400})
+ const currency=typeof input.currency==='string'&&/^[A-Z]{3}$/.test(input.currency)?input.currency:'MYR'
+ const taxRegime=input.taxRegime==='SST'?'SST':'exempt'
+ const {error:userError}=await admin.from('users').upsert({id:user.id,email:user.email||`${user.id}@unknown`,display_name:String(user.user_metadata?.full_name||user.email||'Bookkeeper')},{onConflict:'id',ignoreDuplicates:true})
+ if(userError)throw userError
+ const {data:company,error}=await admin.from('companies').insert({name,currency,tax_regime:taxRegime,accounting_url_encrypted:'',accounting_api_key_encrypted:'',accounting_api_secret_encrypted:''}).select('id').single()
+ if(error)throw error
+ const {error:linkError}=await admin.from('company_users').insert({company_id:company.id,user_id:user.id})
+ if(linkError){await admin.from('companies').delete().eq('id',company.id);throw linkError}
+ return {created:company.id}
 }

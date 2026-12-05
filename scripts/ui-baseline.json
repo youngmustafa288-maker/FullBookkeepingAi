@@ -1,5 +1,6 @@
 {
   "src/styles.css": "37579697e21e18a7c05091e132981c2fa0333df59f9bef88122c9c076da8b152",
-  "src/App.tsx": "42bf8ed021a238ad234b4058d5de8d3f06cb8e930a6a3162b86b18a2bd219f83",
-  "src/components/Shell.tsx": "3b7558db6acdea53d736f7aa2a3d96dbb22f88b79f0c77eaa38de971ff6fcfe9"
+  "src/App.tsx": "5426184409fa4cca36c9d84170426f35eeafd46407873bfa6e045b331f34047a",
+  "src/components/Shell.tsx": "cf2eeb821e9815be899426decea675c67fd3e794c8cb35f331b548fd8e2203eb",
+  "src/ui.css": "bac98a1d4e1567243db3511530a48cac70a3e99a3787ab4fb02a90e1c09a8847"
 }

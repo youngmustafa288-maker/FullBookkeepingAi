@@ -11,6 +11,7 @@ export function journalProposalIssues(state, actions, caseId, toMinor) {
   if (!Array.isArray(actions) || !actions.some(a => a.type === 'journal')) return []
   const preview = {
     contexts: state.contexts,
+    controlAccounts: state.controlAccounts,
     documents: [...(state.documents || [])],
     journals: [...(state.journals || [])]
   }
@@ -33,7 +34,7 @@ export function journalProposalIssues(state, actions, caseId, toMinor) {
     if (action.type !== 'journal') continue
     try {
       const payload = resolveActionReferences(action.payload, caseId, i)
-      if (payload.kind !== 'document') throw Error('AI cases may propose document journals only. Opening balances use the reviewed import.')
+      if (!['document', 'adjustment'].includes(payload.kind)) throw Error('AI cases may propose document or month-end adjustment journals only. Opening balances use the reviewed import.')
       const prepared = prepareJournal(preview, payload, toMinor)
       preview.journals.push({date:payload.date,...prepared})
     } catch (error) {

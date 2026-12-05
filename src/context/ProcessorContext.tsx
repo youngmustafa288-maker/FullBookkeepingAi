@@ -1,0 +1,64 @@
+import {createContext,useContext,useRef,useState,type ReactNode} from 'react'
+import {useApp} from './AppContext'
+import {runOCR,processDocument,fileToBase64} from '../lib/api'
+import {workflowFromResult} from '../lib/docTypes'
+
+/** One upload + AI conversation shared by the Inbox, Bank recon, Month-end and the floating AI button. */
+export interface ChatMessage{role:'user'|'assistant';content:string}
+export interface FailedFile{name:string;reason:string;at:string}
+interface Value{
+ messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
+ upload:(files:FileList|File[],task?:string)=>Promise<void>
+ send:(text:string,task?:string,extra?:unknown)=>Promise<void>
+ clearFailed:()=>void
+}
+const Context=createContext<Value|null>(null)
+export const acceptedFiles='.pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt'
+export function mimeFor(file:File){const ext=file.name.toLowerCase().split('.').pop();return ({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'}[ext||'']||file.type||'application/octet-stream')}
+
+export function ProcessorProvider({children}:{children:ReactNode}){
+ const {activeClientId,stageCase}=useApp()
+ const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState('')
+ const busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
+ const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string})=>{
+  const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:history.current.slice(-20)})
+  setLastModel(response.model_used||'')
+  const result=response.result
+  if(!result||typeof result.message!=='string')throw Error('The AI returned an incomplete answer. Nothing was saved.')
+  push({role:'assistant',content:result.message})
+  const hasWork=(Array.isArray(result.actions)&&result.actions.length>0)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
+  if(hasWork)await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},source)
+ }
+ const upload=async(input:FileList|File[],task='auto')=>{
+  if(busy.current)return
+  const files=Array.from(input).slice(0,50)
+  busy.current=true;setProcessing(true);setProgress(0)
+  try{
+   for(let i=0;i<files.length;i++){
+    const file=files[i],fail=(reason:string)=>setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))
+    setProgress(Math.round(i/files.length*100))
+    if(file.size>3_000_000){fail('File is over 3 MB. Split or compress it.');continue}
+    if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, CSV, XLSX or text.');continue}
+    try{
+     setStage(`Reading ${file.name}`)
+     const mime=mimeFor(file),extracted=await runOCR(await fileToBase64(file),mime,activeClientId,file.name)
+     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
+     push({role:'user',content:`Uploaded ${file.name}.`})
+     setStage(`Checking ${file.name}`)
+     await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime})
+    }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
+   }
+  }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100)}
+ }
+ const send=async(text:string,task='auto',extra?:unknown)=>{
+  if(busy.current||!text.trim())return
+  busy.current=true;setProcessing(true);setStage('Thinking')
+  push({role:'user',content:text.trim()})
+  try{await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})}
+  catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'})}
+  finally{busy.current=false;setProcessing(false);setStage('')}
+ }
+ return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([])}}>{children}</Context.Provider>
+}
+export function useProcessor(){const v=useContext(Context);if(!v)throw Error('ProcessorProvider is required');return v}

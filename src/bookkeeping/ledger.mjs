@@ -37,7 +37,7 @@ export function prepareJournal(state, payload, toMinor) {
   const currency = String(payload.currency || 'MYR').toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency)) throw Error('Use a three-letter journal currency code.')
   const kind = payload.kind || 'document'
-  if (!['document', 'opening'].includes(kind)) throw Error('Unsupported journal kind.')
+  if (!['document', 'opening', 'adjustment'].includes(kind)) throw Error('Unsupported journal kind.')
   if (!Array.isArray(payload.lines) || payload.lines.length < 2 || payload.lines.length > 100) throw Error('A journal requires 2–100 debit/credit lines.')
   const lines = payload.lines.map((line, index) => {
     if (!line || typeof line !== 'object' || Array.isArray(line)) throw Error(`Invalid journal line ${index + 1}.`)
@@ -62,6 +62,12 @@ export function prepareJournal(state, payload, toMinor) {
     if (document.date !== payload.date) throw Error('Journal date must match the approved source document date.')
     if (document.amount !== debits) throw Error('Journal total must equal the approved source document amount.')
     if (journals.some(j => j.sourceDocumentId === sourceDocumentId)) throw Error('Source document already has a posted journal.')
+  } else if (kind === 'adjustment') {
+    // Month-end adjustments (accruals, prepayments, deferred income, depreciation, reversals) have no source document.
+    if (payload.sourceDocumentId) throw Error('Adjustment journals cannot be linked to transaction documents.')
+    const controls = new Set([state.controlAccounts?.customer, state.controlAccounts?.supplier, ...Object.values(state.controlAccounts?.banks || {})].filter(Boolean))
+    const control = lines.find(line => controls.has(line.code))
+    if (control) throw Error(`Adjustment journals cannot use control account ${control.code}; record a document instead.`)
   } else {
     if (payload.sourceDocumentId) throw Error('Opening journals cannot be linked to transaction documents.')
     if (journals.some(j => j.kind === 'opening' && j.currency === currency)) throw Error('An opening journal already exists for this currency.')

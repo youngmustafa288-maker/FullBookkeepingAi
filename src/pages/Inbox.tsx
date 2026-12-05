@@ -1,0 +1,182 @@
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {ArrowRight,ArrowUp,ExternalLink,Upload} from 'lucide-react'
+import {useApp} from '../context/AppContext'
+import {useBookkeeping} from '../bookkeeping/context'
+import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
+import {ReviewDrawer} from '../components/ReviewDrawer'
+import {AiMark} from '../components/AiButton'
+import {caseKind,labelFor,singularFor} from '../lib/docTypes'
+import {evidenceUrl} from '../lib/evidence'
+import {readRules,writeRules} from '../lib/clientSettings'
+import {parseChart} from '../bookkeeping/ledger.mjs'
+import type {PageId,ReviewItem} from '../types'
+
+type Tab='needs'|'ready'|'failed'|'done'
+const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' '}${Number(amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
+
+function useCountUp(target:number){
+ const [n,setN]=useState(0)
+ useEffect(()=>{
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){setN(target);return}
+  let raf=0;const t0=performance.now(),from=0
+  const step=(t:number)=>{const p=Math.min(1,(t-t0)/900);setN(Math.round(from+(target-from)*(1-Math.pow(1-p,3))));if(p<1)raf=requestAnimationFrame(step)}
+  raf=requestAnimationFrame(step);return()=>cancelAnimationFrame(raf)
+ },[target])
+ return n
+}
+
+export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
+ const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
+ const {state,act,busy,error:bookError}=useBookkeeping()
+ const {upload,processing,stage,progress,failed,send}=useProcessor()
+ const client=clients.find(c=>c.id===activeClientId)!
+ const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
+ const fileRef=useRef<HTMLInputElement>(null)
+
+ const exported=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
+ const rows=useMemo(()=>reviews.filter(r=>r.clientId===activeClientId).map(r=>{
+  const c=state.cases.find(x=>x.id===r.id)
+  return {...r,kind:c?caseKind(c):String(r.fields.kind||'miscellaneous')}
+ }),[reviews,state.cases,activeClientId])
+ const done=useMemo(()=>state.documents.filter(d=>d.status==='approved').slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
+ const needs=rows.filter(r=>r.exception),ready=rows.filter(r=>!r.exception)
+ const readyToExport=done.filter(d=>!exported.has(d.id)).length
+ const total=readyToExport+rows.length
+ const count=useCountUp(readyToExport)
+ const list=tab==='needs'?needs:tab==='ready'?ready:tab==='done'?done:[]
+ const kinds=[...new Set(list.map(r=>r.kind))]
+ const shown=list.filter(r=>kind==='all'||r.kind===kind)
+ useEffect(()=>{setKind('all')},[tab])
+ useEffect(()=>{if(!needs.length&&ready.length&&tab==='needs')setTab('ready')},[needs.length,ready.length])
+
+ const onFiles=(files:FileList|null)=>{if(files&&files.length)void upload(files);if(fileRef.current)fileRef.current.value=''}
+ const segments=[{n:readyToExport,c:'#0b0c0e',label:`${readyToExport} ready to export`},{n:ready.length,c:'#9aa0aa',label:`${ready.length} ready to approve`},{n:needs.length,c:'#1f2de6',label:`${needs.length} need you`},{n:failed.length,c:'#d9442f',label:`${failed.length} can't be read`}]
+
+ return <>
+  <div className="ui-head ui-rise">
+   <div>
+    <p className="ui-kicker">{client.name} · ready to export</p>
+    <h1 className="ui-h1 ui-h1--big"><span style={{color:'inherit',fontVariantNumeric:'tabular-nums'}}>{count}</span><span> / {total}</span></h1>
+   </div>
+   <button className="ui-btn ui-btn--primary ui-btn--lg" onClick={()=>navigate('export')}>Export to your accounting system<ArrowRight size={16}/></button>
+  </div>
+
+  <div className={`ui-drop ui-rise ${drag?'drag':''}`} style={{animationDelay:'.06s'}} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}}>
+   <div className="ui-drop__art" aria-hidden="true">
+    <div style={{left:0,top:20,background:'#eef0f3'}}><span style={{width:'70%',background:'#c3c8d0'}}/><span style={{width:'90%',background:'#d5d9e0'}}/><span style={{width:'50%',background:'#d5d9e0'}}/><em style={{color:'#6b717c'}}>PDF</em></div>
+    <div style={{left:44,top:0,background:'#eef0ff',boxShadow:'0 10px 24px rgba(31,45,230,.12)',animationDelay:'.5s'}}><span style={{width:'60%',background:'#9aa7ff'}}/><span style={{width:'85%',background:'#c7cdff'}}/><span style={{width:'70%',background:'#c7cdff'}}/><em style={{color:'#1f2de6'}}>JPG</em></div>
+    <div style={{left:88,top:26,width:62,height:80,background:'#0b0c0e',animationDelay:'1s'}}><span style={{width:'70%',background:'#4a505b'}}/><span style={{width:'90%',background:'#3a3f47'}}/><em style={{color:'#9aa0aa'}}>XLSX</em></div>
+   </div>
+   <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:12}}>
+    {processing?<>
+     <div className="ui-spread"><span style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>{stage||'Working'}…</span><span className="ui-mono" style={{color:'var(--accent)',fontSize:16}}>{progress}%</span></div>
+     <div className="ui-progress"><i style={{width:`${Math.max(progress,6)}%`}}/></div>
+     <span className="ui-small ui-muted">AI reads each file, sorts it, and puts it here for you to check.</span>
+    </>:<>
+     <div style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>Drop this month's documents here</div>
+     <div className="ui-muted" style={{fontSize:14,lineHeight:1.5}}>Receipts, bills, invoices and bank statements, all mixed together. AI sorts them for you.</div>
+     <div className="ui-row"><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
+    </>}
+   </div>
+   <input ref={fileRef} type="file" multiple hidden accept={acceptedFiles} onChange={e=>onFiles(e.target.files)} aria-label="Upload documents"/>
+  </div>
+
+  <div className="ui-rise" style={{animationDelay:'.1s',display:'flex',flexDirection:'column',gap:10}}>
+   <div className="ui-bar" aria-hidden="true">{segments.filter(s=>s.n>0).map((s,i)=><i key={i} style={{flex:s.n,background:s.c,animationDelay:`${i*.15}s`}}/>)}{!segments.some(s=>s.n>0)&&<i style={{flex:1,background:'#d5d9e0'}}/>}</div>
+   <div className="ui-row ui-small" style={{gap:20}}>{segments.map((s,i)=><span key={i} style={{color:s.n===0?'var(--faint)':i===2?'var(--accent)':i===3?'#b3321f':'var(--muted)',fontWeight:i===2?500:400}}>{s.label}</span>)}</div>
+  </div>
+
+  <div className="ui-section ui-rise" style={{animationDelay:'.14s'}}>
+   <div className="ui-pills" role="tablist">
+    {([['needs',`Needs you ${needs.length}`],['ready',`Ready to approve ${ready.length}`],['failed',`Can't read ${failed.length}`],['done',`Done ${done.length}`]] as [Tab,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}
+   </div>
+   {kinds.length>1&&<div className="ui-chips">
+    <button className={kind==='all'?'active':''} onClick={()=>setKind('all')}>All<small>{list.length}</small></button>
+    {kinds.map(k=><button key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}>{labelFor(k)}<small>{list.filter(r=>r.kind===k).length}</small></button>)}
+   </div>}
+  </div>
+
+  {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
+
+  <div style={{display:'flex',flexDirection:'column',gap:8}}>
+   {tab==='failed'?(failed.length?failed.map((f,i)=><div key={i} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
+     <span className="ui-icon-badge" style={{background:'var(--danger-soft)',color:'#b3321f'}}>!</span>
+     <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500}}>{f.name}</span><span className="ui-small ui-muted">{f.reason}</span></span>
+     <button className="ui-btn ui-btn--sm" onClick={()=>fileRef.current?.click()}>Upload again</button>
+    </div></div>):<div className="ui-empty">Nothing failed. Every file was read.</div>)
+   :shown.length?shown.map((r,i)=><InboxRow key={r.id} item={r} index={i} open={open===r.id} done={tab==='done'} exported={exported.has(r.id)}
+     onToggle={()=>setOpen(o=>o===r.id?'':r.id)}
+     onReview={()=>setDrawer(r)}
+     onApprove={async()=>{setProblem('');try{await approveReview(r.id)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
+     onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
+     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference}})}
+     onSaveRule={async rule=>{setProblem('');try{const rules=readRules(state.contexts.policies);if(!rules.includes(rule))await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])})}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.')}}}
+     busy={busy||processing} chart={state.contexts.glCodes} rules={readRules(state.contexts.policies)}
+    />)
+   :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
+  </div>
+  <ReviewDrawer item={drawer} onClose={()=>setDrawer(null)} onApprove={approveReview} onReject={rejectReview}/>
+ </>
+}
+
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<void>;busy:boolean;chart:string;rules:string[]}){
+ const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[rejecting,setRejecting]=useState(false),[reason,setReason]=useState('')
+ useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
+ const journal=item.actions?.find(a=>a.type==='journal')
+ const hasJournal=Boolean(journal)
+ const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
+ const firstDebit=(journal?.payload.lines as {code?:string;debit?:string}[]|undefined)?.find(l=>Number(l.debit||0)>0)?.code
+ const debitAccount=firstDebit?accounts.get(String(firstDebit)):undefined
+ const rule=item.party&&debitAccount&&debitAccount.type==='Expense'?`${item.party} is always ${debitAccount.code} ${debitAccount.name}`:''
+ const status=done?(exported?'Exported':'Ready to export'):item.exception?'Needs you':'Ready to approve'
+ const issue=item.exception?(item.warning||item.missing?.join(' ')||'AI has a question.'):done?status:(item.explanation||'').split(/(?<=\.)\s/)[0]
+ return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
+  <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
+   <span className="ui-icon-badge">{(item.party||'?')[0].toUpperCase()}</span>
+   <span style={{flex:1,minWidth:0}}>
+    <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.party}</span>
+    <span style={{display:'block',fontSize:13,color:'var(--muted)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{fontWeight:500,color:'var(--ink)'}}>{singularFor(item.kind)}</b> · {issue}</span>
+   </span>
+   <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:76,textAlign:'right'}}>{item.date?.slice(5)||''}</span>
+   <span className="ui-mono" style={{fontSize:14,flex:'none',width:120,textAlign:'right'}}>{item.amount?money(item.amount,item.currency):''}</span>
+   <span className={`ui-dot ${item.exception&&!done?'ui-dot--accent ui-pulse':''}`} style={{marginLeft:8}} aria-label={status}/>
+  </button>
+  {open&&<div className="ui-item__body ui-rise">
+   <div className="ui-preview">
+    {url&&item.attachmentMimeType?.startsWith('image/')?<img src={url} alt={`Original ${item.filename}`}/>
+    :<div className="ui-paper"><div className="ui-paper__scan"/>
+     <div style={{fontWeight:500,fontSize:12,color:'#0b0c0e'}}>{item.party}</div>
+     <div>{item.reference}</div><div>{item.date}</div>
+     <div style={{borderTop:'1px dashed #c3c8d0',margin:'8px 0'}}/>
+     <div style={{display:'flex',justifyContent:'space-between',fontWeight:500,color:'#0b0c0e'}}><span>Total</span><span>{money(item.amount,item.currency)}</span></div>
+     {url&&<a href={url} target="_blank" rel="noreferrer" className="ui-small" style={{display:'inline-flex',alignItems:'center',gap:4,marginTop:8}}>Open original <ExternalLink size={12}/></a>}
+    </div>}
+   </div>
+   <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:14}}>
+    <div className="ui-row"><span className="ui-tag">{singularFor(item.kind)}</span>{item.confidence!==null&&<span className="ui-tag">{item.confidence}% sure</span>}<span className={`ui-tag ${item.exception&&!done?'ui-tag--accent':''}`}>{status}</span></div>
+    {item.explanation&&<div style={{display:'flex',gap:10,alignItems:'flex-start'}}><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span style={{fontSize:15,lineHeight:1.55,whiteSpace:'pre-wrap'}}>{item.explanation}</span></div>}
+    {item.exception&&item.warning&&<div className="ui-alert ui-alert--info">{item.warning}</div>}
+    <dl className="ui-fields">
+     {item.reference&&<><dt>Reference</dt><dd>{item.reference}</dd></>}
+     {item.date&&<><dt>Date</dt><dd>{item.date}</dd></>}
+     {item.amount>0&&<><dt>Amount</dt><dd className="ui-mono">{money(item.amount,item.currency)}</dd></>}
+     {debitAccount&&<><dt>GL code</dt><dd>{debitAccount.code} {debitAccount.name}</dd></>}
+     <dt>File</dt><dd>{item.filename}</dd>
+    </dl>
+    {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
+    :<>
+     <div className="ui-row">
+      {item.exception?<button className="ui-btn ui-btn--sm" onClick={onReview}>Open full review</button>
+      :hasJournal?<button className="ui-btn ui-btn--dark" disabled={busy} onClick={onReview}>Check journal and approve</button>
+      :<button className="ui-btn ui-btn--dark" disabled={busy} onClick={()=>void onApprove()}>Approve</button>}
+      {!item.exception&&<button className="ui-btn ui-btn--sm" onClick={onReview}>Change</button>}
+      <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setRejecting(r=>!r)}>{rejecting?'Cancel':'Reject'}</button>
+      {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
+     </div>
+     {rejecting&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reason.trim())void onReject(reason.trim())}}><input autoFocus value={reason} onChange={e=>setReason(e.target.value)} placeholder="Why reject it? e.g. duplicate, not this client" aria-label="Reason for rejecting"/><button className="ui-send" type="submit" disabled={!reason.trim()} aria-label="Reject"><ArrowUp size={16}/></button></form>}
+     {item.exception&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
+    </>}
+   </div>
+  </div>}
+ </div>
+}

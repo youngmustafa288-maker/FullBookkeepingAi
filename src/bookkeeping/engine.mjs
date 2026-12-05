@@ -12,7 +12,7 @@ export function minor(value) {
   if (!Number.isSafeInteger(n)) throw Error('Amount is too large.'); return n;
 }
 export const major = n => (n/100).toFixed(2);
-export const newState = () => ({version:1,revision:0,cases:[],documents:[],allocations:[],reversals:[],goods:[],bankRows:[],bankStatements:[],matches:[],journals:[],controlAccounts:{customer:'',supplier:'',banks:{}},periodCloses:[],audit:[],contexts:{profile:'',vendors:'',glCodes:'',policies:''},closeSchedule:null,closedThrough:null});
+export const newState = () => ({version:1,revision:0,cases:[],documents:[],allocations:[],reversals:[],goods:[],bankRows:[],bankStatements:[],matches:[],journals:[],controlAccounts:{customer:'',supplier:'',banks:{}},periodCloses:[],audit:[],contexts:{profile:'',vendors:'',glCodes:'',policies:''},closeSchedule:null,closedThrough:null,schedules:[],exports:[]});
 function assert(ok,msg) { if(!ok) throw Error(msg); }
 function date(value) { assert(/^\d{4}-\d{2}-\d{2}$/.test(value||'') && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value,'Use a valid YYYY-MM-DD date.'); return value; }
 function required(value,label) { assert(typeof value==='string' && value.trim().length>0 && value.length<=200,`${label} is required (maximum 200 characters).`); return value.trim(); }
@@ -42,11 +42,11 @@ export function summary(s,asOf='9999-12-31',currency='MYR') {
  return {receivables:total('sales-invoice'),payables:total('purchase-invoice'),unallocatedReceipts:total('customer-receipt'),unallocatedPayments:total('supplier-payment'),staffPayables:total('employee-claim'),unallocatedReimbursements:total('employee-reimbursement'),pending:s.documents.filter(d=>d.status==='pending').length,disputes:s.goods.filter(g=>!g.resolved && g.faulty>0).length,unmatched:s.bankRows.filter(r=>!s.matches.some(m=>m.bankId===r.id)).length};
 }
 export function applyAction(previous,action,actor='Bookkeeper',now=new Date().toISOString()) {
- let s=structuredClone(previous); s.reversals ||= []; s.cases ||= []; s.journals ||= []; s.bankStatements ||= []; s.controlAccounts ||= {customer:'',supplier:'',banks:{}}; s.periodCloses ||= []; s.closeSchedule ??= null; const {type,payload:p={}}=action;
+ let s=structuredClone(previous); s.reversals ||= []; s.cases ||= []; s.journals ||= []; s.bankStatements ||= []; s.controlAccounts ||= {customer:'',supplier:'',banks:{}}; s.periodCloses ||= []; s.closeSchedule ??= null; s.schedules ||= []; s.exports ||= []; const {type,payload:p={}}=action;
  const id=required(action.id,'Action ID');
  if(s.audit.some(e=>e.id===id)) return previous; // Stable action id reused on network retry.
  const effective=p.date || now.slice(0,10);
- if(!['context','close-schedule','reopen','close','reject','stage-case','edit-case','reject-case','control-map'].includes(type)) { date(effective); assert(!s.closedThrough||effective>s.closedThrough,'This period is closed. Reopen it with a reason first.'); }
+ if(!['context','close-schedule','reopen','close','reject','stage-case','edit-case','reject-case','control-map','schedule','export'].includes(type)) { date(effective); assert(!s.closedThrough||effective>s.closedThrough,'This period is closed. Reopen it with a reason first.'); }
  if(type==='stage-case') {
   const actions=validateCaseActions(p.actions||[]);
   const fields=p.fields&&typeof p.fields==='object'?p.fields:{};
@@ -214,6 +214,28 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
    for(const [account,code] of Object.entries(s.controlAccounts.banks))validateControlMapping(reviewState,'bank',code,account);
   }
   s.contexts[p.slot]=p.content;
+ } else if(type==='schedule') {
+  // Recurring month-end entries (prepayments, depreciation, recurring accruals). Drafts are staged as reviewed cases.
+  if(p.remove){const i=s.schedules.findIndex(x=>x.id===p.remove);assert(i>=0,'Schedule not found.');s.schedules.splice(i,1);}
+  else{
+   const x=p.schedule||{};const chart=parseChart(s.contexts.glCodes);
+   assert(['prepayment','depreciation','accrual','deferred-income'].includes(x.kind),'Choose a schedule type.');
+   for(const code of [x.debit,x.credit]){const a=chart.get(String(code||''));assert(a&&a.active,`GL code ${code||'(blank)'} is not an active approved account.`);}
+   assert(x.debit!==x.credit,'Debit and credit accounts must differ.');
+   const monthly=minor(String(x.monthly??''));assert(monthly>0,'Monthly amount must be positive.');
+   assert(Number.isSafeInteger(Number(x.months))&&Number(x.months)>=1&&Number(x.months)<=600,'Number of months must be 1–600.');
+   assert(/^\d{4}-(0[1-9]|1[0-2])$/.test(x.startMonth||''),'Use a start month in YYYY-MM format.');
+   const entry={id:x.id&&s.schedules.some(e=>e.id===x.id)?x.id:id,name:required(x.name,'Schedule name'),kind:x.kind,debit:String(x.debit),credit:String(x.credit),monthly,months:Number(x.months),startMonth:x.startMonth,currency:String(x.currency||'MYR').toUpperCase()};
+   const i=s.schedules.findIndex(e=>e.id===entry.id);if(i>=0)s.schedules[i]=entry;else s.schedules.push(entry);
+  }
+ } else if(type==='export') {
+  // Record which approved documents and journals went into an export file, so they are not exported twice.
+  assert(typeof p.software==='string'&&p.software.length<=40,'Choose the accounting software.');
+  const documentIds=Array.isArray(p.documentIds)?p.documentIds.map(String):[],journalIds=Array.isArray(p.journalIds)?p.journalIds.map(String):[];
+  assert(documentIds.length+journalIds.length>0,'Nothing was selected for export.');
+  for(const d of documentIds)assert(s.documents.some(x=>x.id===d&&x.status==='approved'),'Export only approved documents.');
+  for(const j of journalIds)assert(s.journals.some(x=>x.id===j),'Export only posted journals.');
+  s.exports.push({id,software:p.software,documentIds,journalIds,files:Array.isArray(p.files)?p.files.map(String).slice(0,50):[],exportedAt:now,exportedBy:actor});
  } else if(type==='close-schedule') {
   const schedule=p.schedule;
   assert(schedule&&typeof schedule==='object'&&!Array.isArray(schedule),'Closing schedule is required.');
