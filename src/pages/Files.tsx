@@ -62,7 +62,7 @@ export function Files(){
 
  return <div className="ui-section">
   <div className="ui-head">
-   <div><p className="ui-kicker">{client?.name} · kept 7 years</p><h1 className="ui-h1">Files</h1></div>
+   <div><p className="ui-kicker">{client?.name}</p><h1 className="ui-h1">Files</h1></div>
    <label className="ui-search"><Search size={16}/><input className="ui-input" placeholder="Search name, supplier, reference" value={q} onChange={e=>setQ(e.target.value)}/></label>
   </div>
 

@@ -9,6 +9,7 @@ import {MonthEndClosePanel} from '../components/MonthEndClosePanel'
 import {ReviewDrawer} from '../components/ReviewDrawer'
 import {AiMark} from '../components/AiButton'
 import {caseKind} from '../lib/docTypes'
+import {plainCheck} from '../lib/closeChecks'
 import {malaysiaToday,monthName,readSetting,rm} from '../lib/clientSettings'
 import type {Schedule} from '../bookkeeping/engine.mjs'
 import type {PageId,ReviewItem} from '../types'
@@ -22,26 +23,6 @@ const kinds:{id:Schedule['kind'];label:string;hint:string}[]=[
 const addMonths=(ym:string,n:number)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+n,1));return d.toISOString().slice(0,7)}
 const monthsBetween=(a:string,b:string)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)}
 const blankForm={name:'',kind:'prepayment' as Schedule['kind'],debit:'',credit:'',monthly:'',months:'12',startMonth:''}
-
-/** Month-end checks in plain words, with where to fix each one. */
-function plainCheck(id:string,label:string):{text:string;go?:string}{
- const p=(x:string)=>id===x||id.startsWith(x+'-')
- if(p('cutoff'))return {text:'This month is not over yet'}
- if(p('sequence'))return {text:'Close the earlier months first'}
- if(p('cases'))return {text:'Finish the items in the Inbox',go:'inbox'}
- if(p('documents'))return {text:'Approve every document in the Inbox',go:'inbox'}
- if(p('claims'))return {text:'Sort out goods and credit claims',go:'inbox'}
- if(p('sources'))return {text:'Some documents have no journal yet',go:'inbox'}
- if(p('unmatched-bank'))return {text:'Match the bank statement lines',go:'bank'}
- if(p('bank-evidence'))return {text:"Upload this month's bank statement",go:'bank'}
- if(p('bank')||p('cash'))return {text:'Check the bank against the books',go:'bank'}
- if(p('opening'))return {text:'Add opening balances',go:'setup'}
- if(p('ledger'))return {text:'Books do not balance yet (usually opening balances are missing)',go:'setup'}
- if(p('adjustments'))return {text:'Check accruals, depreciation and other month-end entries',go:'here'}
- if(/receivable|customer/i.test(label))return {text:'Link the trade debtors account',go:'setup'}
- if(/payable|supplier/i.test(label))return {text:'Link the trade creditors account',go:'setup'}
- return {text:label}
-}
 
 export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,approveReview,rejectReview,editReview,stageCase,activeClientId,clients}=useApp()

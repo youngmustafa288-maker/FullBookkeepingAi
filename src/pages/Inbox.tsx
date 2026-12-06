@@ -5,6 +5,7 @@ import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {ReviewDrawer} from '../components/ReviewDrawer'
 import {SortingPanel} from '../components/SortingPanel'
+import {CloseAlert} from '../components/CloseAlert'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
@@ -62,6 +63,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    <button className="ui-btn ui-btn--primary ui-btn--lg" onClick={()=>navigate('export')}>Export to your accounting system<ArrowRight size={16}/></button>
   </div>
 
+  <CloseAlert state={state} currency={client?.currency||'MYR'} navigate={navigate}/>
   {batch?<SortingPanel batch={batch} onClose={clearBatch} onMore={()=>{clearBatch();fileRef.current?.click()}}/>:
   <div className={`ui-drop ui-rise ${drag?'drag':''}`} style={{animationDelay:'.06s'}} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}}>
    <div className="ui-drop__art" aria-hidden="true">

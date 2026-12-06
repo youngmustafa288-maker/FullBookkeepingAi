@@ -440,3 +440,12 @@ button { font-family: inherit; }
 .ui-type__acct { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-type__acct em { font-style: normal; color: #b3321f; }
 @media (max-width: 720px) { .ui-type__entry { grid-template-columns: minmax(0,1fr) 96px; } .ui-type__entry .ui-ledger__date, .ui-type__acct { display: none; } }
+
+/* Month-end alert on the Inbox */
+.ui-close-alert { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px 14px 20px; border-radius: 20px; background: #fff; border: 1px solid #f3d3cc; }
+.ui-close-alert__text { display: grid; min-width: 180px; }
+.ui-close-alert__text strong { font-size: 15px; font-weight: 500; }
+.ui-close-alert__text small { color: var(--muted); font-size: 12px; }
+.ui-close-alert__items { flex: 1; display: flex; gap: 6px; flex-wrap: wrap; }
+.ui-chip-fix { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: #f4f5f7; padding: 7px 12px; font: 13px 'Mona Sans', system-ui, sans-serif; color: var(--ink); cursor: pointer; }
+.ui-chip-fix:hover { background: var(--accent-soft); color: var(--accent); }
