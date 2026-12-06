@@ -12,6 +12,7 @@ const taskReferences: Record<WorkflowId, true> = {
   reporting: true,
   auto: true,
   'month-end': true,
+  recurring: true,
 }
 
 export interface ClientContextFiles {

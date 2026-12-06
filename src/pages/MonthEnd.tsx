@@ -1,8 +1,8 @@
-import {useMemo,useState} from 'react'
-import {Plus,Trash2} from 'lucide-react'
+import {useMemo,useRef,useState} from 'react'
+import {Plus,Trash2,Upload} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
-import {useProcessor} from '../context/ProcessorContext'
+import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {closingReadiness,monthEnd} from '../bookkeeping/closing.mjs'
 import {parseChart} from '../bookkeeping/ledger.mjs'
 import {MonthEndClosePanel} from '../components/MonthEndClosePanel'
@@ -46,7 +46,8 @@ function plainCheck(id:string,label:string):{text:string;go?:string}{
 export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,approveReview,rejectReview,editReview,stageCase,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
- const {send,processing,stage}=useProcessor()
+ const {send,upload,processing,stage}=useProcessor()
+ const recurringFile=useRef<HTMLInputElement>(null)
  const client=clients.find(c=>c.id===activeClientId)
  const currency=client?.currency||'MYR'
  const [month,setMonth]=useState(()=>addMonths(malaysiaToday().slice(0,7),-1))
@@ -58,7 +59,10 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const schedules=state.schedules||[]
 
  const caseRef=(id:string)=>{const c=state.cases.find(x=>x.id===id);return String(c?.actions.find(a=>a.type==='journal')?.payload.reference||'')}
- const pending=reviews.filter(r=>r.clientId===activeClientId&&!r.readOnly).filter(r=>{const c=state.cases.find(x=>x.id===r.id);return c&&caseKind(c)==='adjustment'})
+ const mine=reviews.filter(r=>r.clientId===activeClientId&&!r.readOnly)
+ const kindOf=(id:string)=>{const c=state.cases.find(x=>x.id===id);return c?caseKind(c):''}
+ const pending=mine.filter(r=>kindOf(r.id)==='adjustment')
+ const suggested=mine.filter(r=>kindOf(r.id)==='recurring').map(r=>({r,sch:(state.cases.find(x=>x.id===r.id)?.actions.find(a=>a.type==='schedule')?.payload.schedule||{}) as Record<string,unknown>}))
  const posted=state.journals.filter(j=>j.kind==='adjustment'&&j.date.startsWith(month))
  const known=new Set([...posted.map(j=>j.reference),...state.journals.map(j=>j.reference),...pending.map(r=>caseRef(r.id))])
  const due=schedules.map(s=>({s,n:monthsBetween(s.startMonth,month)})).filter(({s,n})=>n>=0&&n<s.months).map(({s,n})=>({s,n,ref:`SCH-${s.id.slice(0,8)}-${month}`})).filter(x=>!known.has(x.ref))
@@ -134,7 +138,15 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
    <span className="ui-tag ui-tag--dark">Posted</span><span/>
   </div>)}</div></>}
 
-  <div className="ui-spread"><div><h2 className="ui-h2">Recurring entries</h2><p className="ui-hint">Set up once, added every month. For example insurance paid for a year, or depreciation.</p></div>{!form&&<button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setForm({...blankForm,startMonth:month})}><Plus size={15}/>Add</button>}</div>
+  <div className="ui-spread"><div><h2 className="ui-h2">Recurring entries</h2><p className="ui-hint">Upload the insurance policy, rent agreement or asset invoice. AI works out the monthly amount. You approve it.</p></div><div className="ui-row"><button className="ui-btn ui-btn--primary ui-btn--sm" disabled={processing} onClick={()=>recurringFile.current?.click()}><Upload size={14}/>{processing?`${stage||'Reading'}…`:'Upload a document'}</button>{!form&&<button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setForm({...blankForm,startMonth:month})}><Plus size={15}/>Add by hand</button>}</div></div>
+  <input ref={recurringFile} type="file" hidden accept={acceptedFiles} onChange={e=>{if(e.target.files?.length)void upload(e.target.files,'recurring');e.target.value=''}}/>
+  {suggested.length>0&&<div className="ui-card ui-filelist">{suggested.map(({r,sch})=><div key={r.id} className="ui-file ui-file--adj">
+   <div className="ui-file__icon">AI</div>
+   <div className="ui-file__main"><strong>{String(sch.name||r.party||'Recurring entry')}</strong><small>{r.explanation||`${sch.months} months from ${sch.startMonth}`}</small></div>
+   <span className="ui-mono ui-file__amt">RM{Number(sch.monthly||0).toLocaleString('en-MY',{minimumFractionDigits:2})}/mo · {String(sch.months||'')} mo</span>
+   <button className="ui-btn ui-btn--ghost ui-btn--sm" disabled={busy} onClick={()=>run(()=>rejectReview(r.id,'Not a recurring entry'))}>Skip</button>
+   <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy} onClick={()=>approve(r)}>Approve</button>
+  </div>)}</div>}
   {form&&<div className="ui-card ui-form">
    <div className="ui-chips">{kinds.map(k=><button key={k.id} className={form.kind===k.id?'active':''} onClick={()=>setForm({...form,kind:k.id})}>{k.label}</button>)}</div>
    <p className="ui-hint">{kinds.find(k=>k.id===form.kind)?.hint}</p>

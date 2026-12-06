@@ -12,7 +12,7 @@ export type PageId =
   | 'audit'
   | 'configuration'
 
-export type WorkflowId = 'receipt' | 'invoice' | 'bank-reconciliation' | 'reporting' | 'auto' | 'month-end'
+export type WorkflowId = 'receipt' | 'invoice' | 'bank-reconciliation' | 'reporting' | 'auto' | 'month-end' | 'recurring'
   | 'purchase-expenses' | 'sales-collections' | 'claims-petty-cash' | 'payroll-inputs'
 export type WorkflowModeId = 'purchase-expenses' | 'sales-collections' | 'claims-petty-cash' | 'payroll-inputs' | 'bank-reconciliation'
 export type RecordType = 'Purchase Invoice' | 'Sales Invoice' | 'Receipt' | 'Bank Recon' | 'Customer Receipt' | 'Supplier Payment' | 'Employee Claim' | 'Reimbursement' | 'Sales Credit' | 'Supplier Credit' | 'Customer Refund' | 'Supplier Refund' | 'Other Transaction'

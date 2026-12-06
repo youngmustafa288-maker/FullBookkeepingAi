@@ -27,12 +27,13 @@ export function caseKind(c:ReviewCase):string{
  const doc=c.actions.find(a=>a.type==='document')
  if(doc)return String(doc.payload.kind||'miscellaneous')
  if(c.actions.some(a=>a.type==='journal'&&a.payload.kind==='adjustment'))return 'adjustment'
+ if(c.actions.some(a=>a.type==='schedule'))return 'recurring'
  if(c.actions.some(a=>a.type==='bank-import'))return 'bank-statement'
  if(c.actions.some(a=>a.type==='allocate'||a.type==='unallocate'))return 'matching'
  if(c.actions.some(a=>a.type==='bank-match'))return 'bank-matching'
  return 'question'
 }
-export const extraLabels:Record<string,string>={adjustment:'Month-end adjustments','bank-statement':'Bank statements',matching:'Payment matching','bank-matching':'Bank matching',question:'Questions'}
+export const extraLabels:Record<string,string>={adjustment:'Month-end adjustments',recurring:'Recurring entries','bank-statement':'Bank statements',matching:'Payment matching','bank-matching':'Bank matching',question:'Questions'}
 export const labelFor=(kind:string)=>kindLabels[kind]||extraLabels[kind]||'Other'
 export const singularFor=(kind:string)=>singular[kind]||(extraLabels[kind]?extraLabels[kind].replace(/s$/,''):'Document')
 

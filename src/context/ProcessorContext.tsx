@@ -74,7 +74,7 @@ function describe(result:Record<string,unknown>):Partial<BatchFile>{
  const actions=Array.isArray(result.actions)?result.actions as {type:string;payload:Record<string,unknown>}[]:[]
  const doc=actions.find(a=>a.type==='document')?.payload
  const fields=(result.extracted_fields||{}) as Record<string,unknown>
- const kind=doc?String(doc.kind||'miscellaneous'):actions.some(a=>a.type==='bank-import')?'bank-statement':actions.some(a=>a.type==='journal'&&a.payload.kind==='adjustment')?'adjustment':'question'
+ const kind=doc?String(doc.kind||'miscellaneous'):actions.some(a=>a.type==='schedule')?'recurring':actions.some(a=>a.type==='bank-import')?'bank-statement':actions.some(a=>a.type==='journal'&&a.payload.kind==='adjustment')?'adjustment':'question'
  const party=String(doc?.party||fields.party||''),amount=String(doc?.amount||fields.amount||'')
  const needs=Boolean(result.blocked)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||!actions.length
  const rows=actions.find(a=>a.type==='bank-import')?.payload.rows

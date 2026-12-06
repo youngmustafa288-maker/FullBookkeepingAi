@@ -3,6 +3,7 @@ import {ArrowRight,Check,Download} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {AiMark} from '../components/AiButton'
+import {AccountsLedger} from '../components/AccountsLedger'
 import {labelFor,kindOrder} from '../lib/docTypes'
 import {readSetting,rm,softwareName,softwares,writeSetting} from '../lib/clientSettings'
 import {planExport,toBlob,type ExportFile} from '../lib/exporters'
@@ -25,6 +26,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const kinds=kindOrder.filter(k=>docs.some(d=>d.kind===k))
  const tiles=[...kinds.map(k=>({id:k,label:labelFor(k),count:docs.filter(d=>d.kind===k).length,total:docs.filter(d=>d.kind===k).reduce((n,d)=>n+d.amount,0)})),
   ...(adjustments.length?[{id:'adjustment',label:labelFor('adjustment'),count:adjustments.length,total:adjustments.reduce((n,j)=>n+j.debitTotal,0)}]:[])]
+ const ledgerJournals=state.journals.filter(j=>inScope(j.date)&&(!onlyNew||!exportedJournals.has(j.id))&&(j.kind==='adjustment'?!off.has('adjustment'):!j.sourceDocumentId||!off.has(state.documents.find(d=>d.id===j.sourceDocumentId)?.kind||'')))
  const chosenDocs=docs.filter(d=>!off.has(d.kind)).map(d=>d.id)
  const chosenJournals=off.has('adjustment')?[]:adjustments.map(j=>j.id)
 
@@ -86,8 +88,13 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
     </button>)}</div>:<div className="ui-empty">{onlyNew?'Everything approved is already exported.':'Nothing approved yet.'}</div>}
    </div>
 
+   <div className="ui-card ui-form">
+    <div className="ui-spread"><h2 className="ui-h2"><b>4</b>Check by account</h2><span className="ui-hint">AR, AP and every other account. Open one to see its entries and source documents.</span></div>
+    <AccountsLedger state={state} journals={ledgerJournals} currency={client?.currency}/>
+   </div>
+
    {plan&&plan.files.length>0&&<div className="ui-card ui-form">
-    <h2 className="ui-h2"><b>4</b>Files for {softwareName(software)}</h2>
+    <h2 className="ui-h2"><b>5</b>Files for {softwareName(software)}</h2>
     {!plan.confirmed&&<p className="ui-hint">Do one test import first and check the columns match your {softwareName(software)} template.</p>}
     <div className="ui-filelist">{plan.files.map(f=><FileRow key={f.name} f={f} open={open===f.name} toggle={()=>setOpen(open===f.name?'':f.name)}/>)}</div>
     {warns.map(w=><div key={w.id} className="ui-alert ui-alert--info">{w.text}</div>)}
