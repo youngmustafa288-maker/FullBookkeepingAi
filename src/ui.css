@@ -449,3 +449,11 @@ button { font-family: inherit; }
 .ui-close-alert__items { flex: 1; display: flex; gap: 6px; flex-wrap: wrap; }
 .ui-chip-fix { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: #f4f5f7; padding: 7px 12px; font: 13px 'Mona Sans', system-ui, sans-serif; color: var(--ink); cursor: pointer; }
 .ui-chip-fix:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* Drop anywhere */
+.ui-globaldrop { position: fixed; inset: 0; z-index: 95; background: rgba(31,45,230,.08); backdrop-filter: blur(3px); display: grid; place-items: center; padding: 24px; pointer-events: auto; animation: rise .15s both; }
+.ui-globaldrop__box { width: min(560px, 100%); padding: 48px 32px; border-radius: 32px; border: 2px dashed var(--accent); background: rgba(255,255,255,.92); display: grid; justify-items: center; gap: 10px; text-align: center; color: var(--accent); }
+.ui-globaldrop__box strong { font-size: 24px; font-weight: 500; letter-spacing: -.02em; color: var(--ink); }
+.ui-globaldrop__box small { color: var(--muted); font-size: 14px; }
+.ui-globaldrop__box svg { animation: bob 1.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px); } }

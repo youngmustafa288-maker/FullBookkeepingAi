@@ -6,6 +6,7 @@ import {useAuth} from '../context/AuthContext'
 import type {PageId} from '../types'
 import {AiButton} from './AiButton'
 import {NewClient} from './NewClient'
+import {GlobalDrop} from './GlobalDrop'
 
 const nav:Array<{id:PageId;label:string}>=[
  {id:'inbox',label:'Inbox'},
@@ -65,6 +66,7 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
   {book.error&&<div className="ui-alert" role="alert" style={{maxWidth:1120,margin:'0 auto',width:'100%'}}>{book.error}</div>}
   <main className={`ui-main ${['reports','audit'].includes(page)?'ui-main--wide ui-legacy':''}`}>{children}</main>
   <AiButton/>
+  <GlobalDrop page={page} setPage={setPage}/>
   {adding&&<NewClient onClose={()=>setAdding(false)} onCreated={()=>{setAdding(false);setPage('setup')}}/>}
  </div>
 }
