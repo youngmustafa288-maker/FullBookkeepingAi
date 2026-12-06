@@ -34,7 +34,7 @@ export function Files(){
    const approved=audit.find(a=>a.type==='approve'&&a.payload.documentId===d.id)
    out.push({id:d.id,caseId,name:fileNameFor(d,originalName(d.evidence)),original:c?.filename||originalName(d.evidence),evidence:d.evidence,kind:d.kind,party:d.party,reference:d.reference,date:d.date,amount:d.amount,currency:d.currency,
     status:d.status==='rejected'?'Rejected':exported.has(d.id)?'Exported':d.status==='approved'?'Approved':'In review',
-    uploaded:c?.queuedAt||audit.find(a=>a.id===d.id)?.timestamp||'',edited:edits.length>0,editedBy:edits[edits.length-1]?.actor||'',approvedBy:d.approvedBy||'',approvedAt:approved?.timestamp||'',note:d.note||''})
+    uploaded:c?.queuedAt||audit.find(a=>a.id===d.id)?.timestamp||'',edited:edits.length>0,editedBy:edits[edits.length-1]?.actor||'',approvedBy:(d.approvedBy||'')+(audit.some(a=>a.type==='approve-case'&&a.payload.caseId===caseId&&a.payload.auto)?' (auto)':''),approvedAt:approved?.timestamp||'',note:d.note||''})
   }
   for(const c of state.cases.filter(c=>c.evidence&&c.status!=='approved')){
    // A card replaced after the user answered the AI is not a separate file.
@@ -91,7 +91,7 @@ export function Files(){
    const e=byId.get(ref)||byId.get(docs[0])
    const details=a.type==='edit-case'||a.type==='edit'?Object.entries((p.fields as object)||p).filter(([k])=>!['caseId','documentId','journals'].includes(k)).map(([k,v])=>`${k}: ${String(v)}`).join(', ').slice(0,300)
     :a.type==='reject-case'||a.type==='reject'?String(p.reason||''):a.type==='export'?`${docs.length} file(s)`:''
-   log.addRow({when:when(a.timestamp),action:names[a.type],by:a.type==='stage-case'?'AI':a.actor,file:e?.name||'',details})
+   log.addRow({when:when(a.timestamp),action:a.type==='approve-case'&&p.auto?'Auto-approved':names[a.type],by:a.type==='stage-case'?'AI':a.actor,file:e?.name||'',details})
   }
   for(const s of [sheet,log]){s.getRow(1).font={bold:true};s.views=[{state:'frozen',ySplit:1}]}
   return new Uint8Array(await book.xlsx.writeBuffer() as ArrayBuffer)

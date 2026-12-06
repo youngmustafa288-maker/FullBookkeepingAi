@@ -22,7 +22,7 @@ async function request(body?:unknown) {
  return data
 }
 export interface NewClientInput{name:string;currency:string;taxRegime:'SST'|'Exempt'}
-interface Value {createClient:(input:NewClientInput)=>Promise<string>;clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;state:BookState;act:(type:string,payload:Record<string,unknown>,requestId?:string)=>Promise<void>;error:string;busy:boolean;ready:boolean}
+interface Value {createClient:(input:NewClientInput)=>Promise<string>;clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;state:BookState;act:(type:string,payload:Record<string,unknown>,requestId?:string,quiet?:boolean)=>Promise<void>;error:string;busy:boolean;ready:boolean}
 const Context=createContext<Value|null>(null)
 export function BookkeepingProvider({children}:{children:ReactNode}) {
  const [clients,setClients]=useState<Client[]>(localMode?[...exampleClients.map(c=>({...c,status:'attention' as const})),...localClients()]:[])
@@ -33,13 +33,13 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
  const state=states[activeClientId]||newState()
  const statesRef=useRef(states);statesRef.current=states
  const saving=useRef(false),pendingRequest=useRef<{signature:string;id:string}|null>(null)
- const act=async(type:string,payload:Record<string,unknown>,requestId?:string)=>{
+ const act=async(type:string,payload:Record<string,unknown>,requestId?:string,quiet=false)=>{
   if(saving.current)throw Error('Wait for the current save to finish.');saving.current=true;setBusy(true);setError('');const signature=JSON.stringify({activeClientId,type,payload});if(!requestId){if(pendingRequest.current?.signature===signature)requestId=pendingRequest.current.id;else{requestId=crypto.randomUUID();pendingRequest.current={signature,id:requestId}}}
   try {const action={id:requestId,type,payload};let updated:BookState
    if(localMode){updated=applyAction(statesRef.current[activeClientId]||newState(),action,'Local bookkeeper');localStorage.setItem(key(activeClientId),JSON.stringify(updated))}
    else {const response=await request({companyId:activeClientId,revision:(statesRef.current[activeClientId]||newState()).revision,action});updated=response.state}
    statesRef.current={...statesRef.current,[activeClientId]:updated};setStates(statesRef.current);pendingRequest.current=null
-  }catch(e){const message=e instanceof Error?e.message:'Save failed';setError(message);throw e}finally{saving.current=false;setBusy(false)}
+  }catch(e){const message=e instanceof Error?e.message:'Save failed';if(!quiet)setError(message);throw e}finally{saving.current=false;setBusy(false)}
  }
  const createClient=async(input:NewClientInput)=>{
   const name=input.name.trim().replace(/\s+/g,' ')

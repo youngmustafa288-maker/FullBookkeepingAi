@@ -38,7 +38,20 @@ export function AppProvider({children}:{children:ReactNode}){
    approveReview:async id=>{await book.act(state.cases.some(c=>c.id===id)?'approve-case':'approve',state.cases.some(c=>c.id===id)?{caseId:id}:{documentId:id})},
    rejectReview:async(id,note)=>{await book.act(state.cases.some(c=>c.id===id)?'reject-case':'reject',{...(state.cases.some(c=>c.id===id)?{caseId:id}:{documentId:id}),reason:note||'Rejected during review.'})},
    editReview:async(id,fields,reviewed,journals,reviewNote)=>{await book.act(state.cases.some(c=>c.id===id)?'edit-case':'edit',state.cases.some(c=>c.id===id)?{caseId:id,fields,reviewed,...(journals?{journals}:{}),...(reviewNote!==undefined?{reviewNote}:{})}:{documentId:id,...fields})},
-   stageCase:async(workflow,result,source={})=>{await book.act('stage-case',{workflow,message:String(result.message||''),actions:result.actions||[],fields:result.extracted_fields||{},warnings:result.warnings||[],missing:result.missing_evidence||[],blocked:Boolean(result.blocked),confidence:typeof result.confidence==='number'?Math.round(result.confidence*100):null,evidence:source.evidence||'',filename:source.filename||'Chat proposal',mimeType:source.mimeType||''})},
+   stageCase:async(workflow,result,source={})=>{
+    const id=crypto.randomUUID()
+    await book.act('stage-case',{workflow,message:String(result.message||''),actions:result.actions||[],fields:result.extracted_fields||{},warnings:result.warnings||[],missing:result.missing_evidence||[],blocked:Boolean(result.blocked),confidence:typeof result.confidence==='number'?Math.round(result.confidence*100):null,evidence:source.evidence||'',filename:source.filename||'Chat proposal',mimeType:source.mimeType||''},id)
+    // Sure, clear proposals approve themselves. Anything guessed, flagged or unsure stays for a person.
+    const sure=typeof result.confidence==='number'&&result.confidence>=0.95
+    const clean=!result.blocked&&Array.isArray(result.actions)&&result.actions.length>0&&!(result.warnings as unknown[]||[]).length&&!(result.missing_evidence as unknown[]||[]).length
+    if(sure&&clean){
+     try{
+      // The engine's own checks still run: a journal that does not balance or fit the chart stays for review.
+      if(Array.isArray(result.actions)&&(result.actions as {type:string}[]).some(a=>a.type==='journal'))await book.act('edit-case',{caseId:id,reviewed:true,reviewNote:'Auto-approved: AI was sure and had no questions.'},undefined,true)
+      await book.act('approve-case',{caseId:id,auto:true},undefined,true)
+     }catch{/* stays in the Inbox for a person */}
+    }
+   },
    addVendorRule:rule=>{void book.act('context',{slot:'vendors',content:state.contexts.vendors+`\n- ${rule.pattern}: ${rule.glCode}; ${rule.category}; tax ${rule.taxCode}`}).catch(()=>{})},
    addGlCode:code=>{void book.act('context',{slot:'glCodes',content:state.contexts.glCodes+`\n- ${code.code}: ${code.name} (${code.type})`}).catch(()=>{})}
   }
