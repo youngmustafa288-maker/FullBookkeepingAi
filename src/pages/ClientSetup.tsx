@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {Check,ChevronDown,Plus,Trash2,Upload,X} from 'lucide-react'
+import {Check,ChevronDown,Maximize2,Plus,Trash2,Upload,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {parseChart} from '../bookkeeping/ledger.mjs'
@@ -134,7 +134,7 @@ export function ClientSetup(){
   </div>}
   {draft?.kind===k.id&&<div className="ui-check-item__body">
    {draft&&<div className="ui-preview-list">
-    <div className="ui-spread"><span className="ui-row"><strong>{draft.file}</strong><span className="ui-hint">is a</span><select className="ui-select ui-select--sm" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as ListKind})}>{listKinds.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select>{queue.length>0&&<span className="ui-hint">+{queue.length} more after this</span>}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></div>
+    <div className="ui-spread"><span className="ui-row"><strong>{draft.file}</strong><span className="ui-hint">is a</span><select className="ui-select ui-select--sm" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as ListKind})}>{listKinds.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select>{queue.length>0&&<span className="ui-hint">+{queue.length} more after this</span>}</span><span className="ui-row" style={{gap:2}}><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Enlarge" title="Enlarge" onClick={()=>setViewingDraft(true)}><Maximize2 size={15}/></button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></span></div>
     <div className="ui-form__grid">
      {(['code','name',...(draft.kind==='gl'?['type']:draft.kind==='tax'?['rate']:[])] as const).map(c=><label key={c} className="ui-field">{c==='code'?'Code column':c==='name'?'Name column':c==='type'?'Type column':'Rate column'}
       <select className="ui-select" value={draft.cols[c as 'code']} onChange={e=>setDraft({...draft,cols:{...draft.cols,[c]:Number(e.target.value)}})}>
@@ -143,7 +143,7 @@ export function ClientSetup(){
     </div>
     <div className="ui-scroll"><table className="ui-table"><thead><tr><th>Code</th><th>Name</th>{draft.kind==='gl'&&<th>Type</th>}{draft.kind==='tax'&&<th>Rate</th>}</tr></thead>
      <tbody>{draftRows.slice(0,6).map((r,i)=><tr key={i}><td className="ui-mono">{r.code}</td><td>{r.name}</td>{draft.kind==='gl'&&<td>{glType(r.type,r.name)}</td>}{draft.kind==='tax'&&<td>{r.rate}</td>}</tr>)}</tbody></table></div>
-    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><button className="ui-btn ui-btn--white" disabled={!draftRows.length} onClick={()=>setViewingDraft(true)}>View all {draftRows.length}</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
+    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
    </div>}
   </div>}
  </div>
