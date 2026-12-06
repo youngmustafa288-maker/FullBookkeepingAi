@@ -14,7 +14,7 @@ export async function sourceText(base64:string,mimeType:string,filename:string){
  else if(ext==='xlsx'){
   guardXlsx(buffer);const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);let cells=0
   const lines:string[]=[]
-  for(const sheet of workbook.worksheets){lines.push(`# Sheet: ${sheet.name}`);sheet.eachRow(row=>{const values:string[]=[];row.eachCell({includeEmpty:true},cell=>{if(++cells>30000)throw Error('Workbook contains too many cells. Export the relevant rows as CSV.');values.push(cell.text.replace(/[\t\r\n]/g,' '))});lines.push(values.join('\t'))})}text=lines.join('\n')
+  for(const sheet of workbook.worksheets){lines.push(`# Sheet: ${sheet.name}`);sheet.eachRow(row=>{const values:string[]=[];row.eachCell({includeEmpty:true},cell=>{if(++cells>30000)throw Error('Workbook contains too many cells. Export the relevant rows as CSV.');const v=cell.value;values.push((v instanceof Date?v.toISOString().slice(0,10):typeof v==='number'?String(v):cell.text).replace(/[\t\r\n]/g,' '))});lines.push(values.join('\t'))})}text=lines.join('\n')
  }else if(['pdf','png','jpg','jpeg','webp'].includes(ext||'')){const resolved=ext==='pdf'?'application/pdf':mimeType||`image/${ext==='jpg'?'jpeg':ext}`;text=(await runDocumentOcr(base64,resolved)).text}
  else throw Error('Use CSV, XLSX, PDF, JPG, PNG, Markdown or text. Export legacy XLS as XLSX or CSV.')
  if(!text.trim())throw Error('The source contains no readable text.')

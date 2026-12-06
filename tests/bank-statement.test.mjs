@@ -48,3 +48,12 @@ test('reads the statement when OCR returns it as JSON',()=>{
  const asRow=JSON.stringify({transactions:[{date:'01/11/2026',description:'OPENING BALANCE',balance:48250},{date:'02/11/2026',description:'ATM',debit:500,balance:47750},{date:'03/11/2026',description:'IBG CR',credit:8400,balance:56150}]})
  assert.deepEqual(parseStatement(asRow).rows.map(x=>x.amount),[-50000,840000])
 })
+
+test('reads Excel rows with whole-number amounts and ISO dates',()=>{
+ const xlsx=['# Sheet: Nov','Date\tDescription\tDebit\tCredit\tBalance','2026-11-01\tOPENING BALANCE\t\t\t48250','2026-11-02\tCASH WITHDRAWAL ATM PJ\t500\t\t47750','2026-11-03\tIBG CR HOTEL SERI PANTAI SDN 1042\t\t8400\t56150','2026-11-28\tIBG DR PEMBEKAL PLASTIK MEGA\t\t2200\t58350'].join('\n')
+ const r=parseStatement(xlsx),plain=parseStatement(csv)
+ assert.ok(r);assert.deepEqual(r.rows.map(x=>x.sourceId),plain.rows.map(x=>x.sourceId))
+ assert.equal(r.rows[1].reference,'IBG CR HOTEL SERI PANTAI SDN 1042')
+ const csvInts=csv.replace(/(\d)\.00/g,'$1')
+ assert.deepEqual(parseStatement(csvInts).rows.map(x=>x.amount),[-50000,840000,220000])
+})

@@ -6,6 +6,14 @@
  */
 const DATE=/^\W*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b|^\W*(\d{4})-(\d{2})-(\d{2})\b/
 const NUM=/-?\(?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})|-?\(?\d+(?:\.\d{1,2})/g
+const CELLNUM=/^\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?$/
+/** Cells of a tab- or comma-separated row (quotes respected), or null for a plain text line. */
+function splitCells(line,sep){
+ if(!sep||!line.includes(sep))return null
+ const out=[];let cur='',q=false
+ for(const ch of line){if(ch==='"'){q=!q;continue}if(ch===sep&&!q){out.push(cur.trim());cur='';continue}cur+=ch}
+ out.push(cur.trim());return out
+}
 const cents=s=>{const neg=/^-|^\(/.test(s);const v=Math.round(Number(s.replace(/[(),-]/g,''))*100);return neg?-v:v}
 
 function isoDate(m){
@@ -51,13 +59,29 @@ export function parseStatement(text){
  if(typeof text!=='string')return null
  text=linesFromJson(text)??text
  if(!/balance/i.test(text))return null
- const lines=text.split(/\r?\n/).map(l=>l.replace(/\|/g,' ').replace(/\t/g,' ').trim()).filter(Boolean)
+ const raw=text.split(/\r?\n/).filter(l=>l.trim())
+ const lines=raw.map(l=>l.replace(/\|/g,' ').replace(/\t/g,' ').trim())
+ // A spreadsheet (Excel text or CSV) has a header row like "Date, Description, Debit, Credit, Balance".
+ const header=raw.find(l=>/date/i.test(l)&&/balance/i.test(l))||''
+ const sep=header.includes('\t')?'\t':/date\s*",?\s*|date\s*,/i.test(header)?',':''
  let opening=null,closing=null
  const rows=[]
- for(const line of lines){
-  const nums=[...line.matchAll(NUM)].map(m=>m[0])
+ for(let li=0;li<lines.length;li++){
+  const line=lines[li]
+  // Balance lines: the last number on the line, decimals or not (Excel gives 48250).
+  const nums=[...line.replace(DATE,' ').matchAll(/\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?/g)].map(m=>m[0])
   if(/opening balance|balance b\/?f|brought forward/i.test(line)&&nums.length){opening=cents(nums[nums.length-1]);continue}
   if(/closing balance|balance c\/?f|carried forward/i.test(line)&&nums.length){closing=cents(nums[nums.length-1]);continue}
+  // Spreadsheet rows (Excel/CSV): each cell is its own value, so whole-number amounts like 48250 are fine.
+  const cells=splitCells(raw[li],sep)
+  if(cells){
+   const di=cells.findIndex(c=>DATE.test(c));if(di<0)continue
+   const nums=cells.filter((c,i)=>i!==di&&CELLNUM.test(c))
+   if(nums.length<2)continue
+   const description=cells.filter((c,i)=>i!==di&&c&&!CELLNUM.test(c)).join(' ').trim()
+   rows.push({date:isoDate(cells[di].match(DATE)),description,balance:cents(nums[nums.length-1]),moved:nums.slice(0,-1).map(cents)})
+   continue
+  }
   const d=line.match(DATE);if(!d)continue
   const rest=line.slice(d[0].length)
   const amounts=[...rest.matchAll(NUM)].map(m=>m[0]).filter(n=>/\./.test(n)) // money always has decimals; skips years/refs
