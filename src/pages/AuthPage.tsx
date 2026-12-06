@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {Loader2} from 'lucide-react'
+import {AuthBackdrop} from '../components/AuthBackdrop'
 
 export function AuthPage(){
  const {signIn,signUp}=useAuth()
@@ -21,7 +22,7 @@ export function AuthPage(){
   setLoading(false)
  }
 
- return <div className="ui-center"><div className="ui-auth">
+ return <div className="ui-center ui-center--auth"><AuthBackdrop/><div className="ui-auth">
   <div className="ui-auth__brand"><i/>bookai</div>
   {signUpSuccess?<div className="ui-card">
    <h1 className="ui-h2">Check your email</h1>

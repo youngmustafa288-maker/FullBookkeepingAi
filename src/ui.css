@@ -570,3 +570,38 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-note-you span { font-size: 12px; color: var(--faint); }
 .ui-file--open { cursor: pointer; transition: background .15s; }
 .ui-file--open:hover { background: #f2f3f6; }
+
+/* Sign-in: moving background */
+.ui-center--auth { position: relative; overflow: hidden; isolation: isolate; }
+.ui-center--auth .ui-auth { position: relative; z-index: 2; }
+.ui-center--auth .ui-auth .ui-card { background: rgba(255,255,255,.82); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 30px 80px rgba(11,12,14,.12), inset 0 0 0 1px rgba(255,255,255,.7); }
+.ui-authbg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.ui-authbg__orb { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; animation: ui-orb 22s ease-in-out infinite alternate; }
+.ui-authbg__orb--a { width: 520px; height: 520px; background: #9aa7ff; left: -140px; top: -120px; }
+.ui-authbg__orb--b { width: 440px; height: 440px; background: #c7cdff; right: -120px; bottom: -140px; animation-duration: 28s; animation-delay: -6s; }
+.ui-authbg__orb--c { width: 300px; height: 300px; background: #1f2de6; opacity: .16; left: 50%; top: 55%; animation-duration: 18s; animation-delay: -3s; }
+@keyframes ui-orb { from { transform: translate(0,0) scale(1) } to { transform: translate(80px,60px) scale(1.15) } }
+.ui-authbg__grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(11,12,14,.09) 1px, transparent 1px); background-size: 22px 22px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+.ui-authbg__col { position: absolute; top: 0; bottom: 0; width: 190px; overflow: hidden; opacity: .85; mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
+.ui-authbg__col--0 { left: 3%; } .ui-authbg__col--1 { left: calc(3% + 210px); opacity: .5; }
+.ui-authbg__col--2 { right: calc(3% + 210px); opacity: .5; } .ui-authbg__col--3 { right: 3%; }
+.ui-authbg__track { display: grid; gap: 18px; animation: ui-drift linear infinite; will-change: transform; }
+.ui-authbg__col--1 .ui-authbg__track, .ui-authbg__col--3 .ui-authbg__track { padding-top: 90px; }
+@keyframes ui-drift { from { transform: translateY(0) } to { transform: translateY(-50%) } }
+.ui-authbg__doc { position: relative; overflow: hidden; display: grid; gap: 4px; padding: 14px 14px 12px; border-radius: 16px; background: rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(11,12,14,.07); font-size: 12px; color: var(--muted); animation: ui-sorted 14s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.ui-authbg__doc strong { font-size: 13px; font-weight: 500; color: var(--ink); }
+.ui-authbg__doc small { font-size: 11px; color: var(--faint); }
+.ui-authbg__doc b { margin-top: 4px; font: 500 12px 'Geist Mono', ui-monospace, monospace; color: var(--ink); }
+.ui-authbg__top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.ui-authbg__top em { font-style: normal; font: 600 10px 'Geist Mono', ui-monospace, monospace; padding: 3px 7px; border-radius: 6px; background: var(--canvas); color: var(--muted); }
+.ui-authbg__tick { width: 18px; height: 18px; border-radius: 99px; display: grid; place-items: center; font-size: 10px; color: #fff; background: var(--accent); opacity: 0; transform: scale(.4); animation: ui-tick 14s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.ui-authbg__line { height: 5px; border-radius: 4px; background: #e2e5ea; width: 100%; }
+.ui-authbg__line--short { width: 60%; }
+.ui-authbg__scan { position: absolute; left: 0; right: 0; height: 36px; top: -40px; background: linear-gradient(180deg, transparent, rgba(31,45,230,.18), transparent); border-bottom: 1.5px solid rgba(31,45,230,.55); animation: ui-scanpass 14s ease-in-out infinite; animation-delay: var(--d, 0s); }
+@keyframes ui-scanpass { 0%, 4% { top: -40px; opacity: 0 } 7% { opacity: 1 } 18% { top: 100%; opacity: 1 } 21%, 100% { top: 100%; opacity: 0 } }
+@keyframes ui-tick { 0%, 18% { opacity: 0; transform: scale(.4) } 22%, 42% { opacity: 1; transform: scale(1) } 48%, 100% { opacity: 0; transform: scale(.4) } }
+@keyframes ui-sorted { 0%, 18% { box-shadow: 0 10px 30px rgba(11,12,14,.07) } 22%, 42% { box-shadow: 0 10px 30px rgba(31,45,230,.16), inset 0 0 0 1.5px rgba(31,45,230,.35) } 48%, 100% { box-shadow: 0 10px 30px rgba(11,12,14,.07) } }
+.ui-authbg__fade { position: absolute; inset: 0; background: radial-gradient(ellipse 480px 520px at center, rgba(238,240,243,.85), transparent 70%); }
+@media (max-width: 900px) { .ui-authbg__col--1, .ui-authbg__col--2 { display: none; } .ui-authbg__col { opacity: .45; width: 150px; } .ui-authbg__col--0 { left: -40px; } .ui-authbg__col--3 { right: -40px; } }
+@media (max-width: 520px) { .ui-authbg__col { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-authbg *, .ui-authbg { animation: none !important; } }
