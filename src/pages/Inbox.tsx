@@ -139,6 +139,10 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const journal=item.actions?.find(a=>a.type==='journal')
  const hasJournal=Boolean(journal)
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
+ // Accounts come straight from the proposed journals, so they always match what will be posted.
+ const entryLines=(item.actions||[]).filter(a=>a.type==='journal').flatMap(a=>(a.payload.lines as {code?:string;debit?:string|null;credit?:string|null}[]|undefined)||[]).map(l=>{const dr=Number(l.debit||0),code=String(l.code||'');return{side:dr>0?'Debit':'Credit',code,name:accounts.get(code)?.name||'',amount:dr>0?dr:Number(l.credit||0)}}).filter(l=>l.code&&l.amount>0)
+ // The message without its "Entry:" lines (shown above as Accounts), one sentence per line.
+ const said=clean(item.explanation).split('\n').map(l=>l.trim()).filter(l=>l&&!/^Entry\b/i.test(l)).flatMap(l=>/^\d+[.)]\s/.test(l)?[l]:l.split(/(?<=\.)\s+(?=[A-Z])/))
  const firstDebit=(journal?.payload.lines as {code?:string;debit?:string}[]|undefined)?.find(l=>Number(l.debit||0)>0)?.code
  const debitAccount=firstDebit?accounts.get(String(firstDebit)):undefined
  const rule=item.party&&debitAccount&&debitAccount.type==='Expense'?`${item.party} is always ${debitAccount.code} ${debitAccount.name}`:''
@@ -182,10 +186,16 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {item.reference&&<><dt>Reference</dt><dd>{item.reference}</dd></>}
      {item.date&&<><dt>Date</dt><dd>{item.date}</dd></>}
      {item.amount>0&&<><dt>Amount</dt><dd className="ui-mono">{money(item.amount,item.currency)}</dd></>}
-     {debitAccount&&<><dt>GL code</dt><dd>{debitAccount.code} {debitAccount.name}</dd></>}
      <dt>File</dt><dd>{item.filename}</dd>
     </dl>
-    {item.explanation&&<div className="ui-ai-note"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span>{clean(item.explanation)}</span></div>}
+    {entryLines.length>0&&<div className="ui-entry">
+     <span className="ui-entry__title">Accounts</span>
+     {entryLines.map((l,i)=><div key={i} className="ui-entry__row"><span className={`ui-entry__side ${l.side==='Debit'?'dr':'cr'}`}>{l.side}</span><span className="ui-entry__acct"><b className="ui-mono">{l.code}</b> {l.name}</span><span className="ui-mono">{money(l.amount,item.currency)}</span></div>)}
+    </div>}
+    {item.explanation&&<div className="ui-ai-note"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><div className="ui-ai-note__text">
+     {said.map((line,i)=>/^\d+[.)]\s/.test(line)?null:<p key={i}>{line}</p>)}
+     {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
+    </div></div>}
     {item.exception&&!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
     {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>

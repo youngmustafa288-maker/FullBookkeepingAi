@@ -509,3 +509,15 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-crumbs strong { color: var(--ink); font-weight: 500; }
 .ui-folder--log { background: #eaf6ee; }
 .ui-folder--log .ui-folder__tab { background: #2f9e5b; }
+
+/* Inbox card: accounts and AI text spacing */
+.ui-entry { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--canvas); }
+.ui-entry__title { font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.ui-entry__row { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.ui-entry__side { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 6px; text-align: center; }
+.ui-entry__side.dr { background: #eef0ff; color: var(--accent); }
+.ui-entry__side.cr { background: #eaf6ee; color: #2f7a4a; }
+.ui-entry__acct b { font-weight: 500; margin-right: 4px; }
+.ui-ai-note__text { display: grid; gap: 8px; font-size: 15px; line-height: 1.5; white-space: normal; }
+.ui-ai-note__text p { margin: 0; }
+.ui-ai-note__text ol { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; }
