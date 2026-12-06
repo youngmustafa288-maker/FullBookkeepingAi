@@ -36,7 +36,7 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[showCols,setShowCols]=useState(false),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
@@ -64,7 +64,7 @@ export function ClientSetup(){
  const pickFile=(kind:ListKind)=>{uploadKind.current=kind;setHowTo(null);fileRef.current?.click()}
  const load=(file?:File,kind?:ListKind)=>run(async()=>{if(!file)return;const grid=await readGrid(file);if(grid.length<2)throw Error(`${file.name} has no rows.`);const cols=guessColumns(grid)
   const picked=kind||uploadKind.current
-  setDraft({kind:picked,file:file.name,grid,cols});setOpen(null);setHowTo(null)})
+  setDraft({kind:picked,file:file.name,grid,cols});setShowCols(false);setOpen(null);setHowTo(null)})
  // Files dropped on this page (or routed here from the Inbox) are loaded one by one.
  const [queue,setQueue]=useState<File[]>([]),reading=useRef(false)
  useEffect(()=>{const take=()=>{const files=takeSetupFiles();if(files.length)setQueue(q=>[...q,...files])};take();window.addEventListener('bookai:setup-files',take);return()=>window.removeEventListener('bookai:setup-files',take)},[])
@@ -139,13 +139,13 @@ export function ClientSetup(){
   </div>}
   {draft?.kind===k.id&&<div className="ui-check-item__body">
    {draft&&<div className="ui-preview-list">
-    <div className="ui-spread"><span className="ui-row"><strong>{draft.file}</strong><span className="ui-hint">is a</span><select className="ui-select ui-select--sm" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as ListKind})}>{listKinds.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select>{queue.length>0&&<span className="ui-hint">+{queue.length} more after this</span>}</span><span className="ui-row" style={{gap:2}}><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Enlarge" title="Enlarge" onClick={()=>setViewingDraft(true)}><Maximize2 size={15}/></button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></span></div>
-    <div className="ui-form__grid">
+    <div className="ui-spread"><span className="ui-row"><strong>{draft.file}</strong>{queue.length>0&&<span className="ui-hint">+{queue.length} more after this</span>}</span><span className="ui-row" style={{gap:2}}><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Enlarge" title="Enlarge" onClick={()=>setViewingDraft(true)}><Maximize2 size={15}/></button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></span></div>
+    {showCols?<div className="ui-form__grid">
      {(['code','name',...(draft.kind==='gl'?['type']:draft.kind==='tax'?['rate']:[])] as const).map(c=><label key={c} className="ui-field">{c==='code'?'Code column':c==='name'?'Name column':c==='type'?'Type column':'Rate column'}
       <select className="ui-select" value={draft.cols[c as 'code']} onChange={e=>setDraft({...draft,cols:{...draft.cols,[c]:Number(e.target.value)}})}>
        {c!=='code'&&c!=='name'&&<option value={-1}>None</option>}{(draft.grid[draft.cols.headerAt]||[]).map((h,i)=><option key={i} value={i}>{h||`Column ${i+1}`}</option>)}
       </select></label>)}
-    </div>
+    </div>:<p className="ui-hint ui-cols-line">Using columns <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.code]||'1'}</b> for code and <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.name]||'2'}</b> for name{draft.kind==='gl'&&draft.cols.type>=0?<> and <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.type]}</b> for type</>:null}. <button type="button" className="ui-link" onClick={()=>setShowCols(true)}>Wrong? Change columns</button></p>}
     <div className="ui-scroll"><table className="ui-table"><thead><tr><th>Code</th><th>Name</th>{draft.kind==='gl'&&<th>Type</th>}{draft.kind==='tax'&&<th>Rate</th>}</tr></thead>
      <tbody>{draftRows.slice(0,6).map((r,i)=><tr key={i}><td className="ui-mono">{r.code}</td><td>{r.name}</td>{draft.kind==='gl'&&<td>{glType(r.type,r.name)}</td>}{draft.kind==='tax'&&<td>{r.rate}</td>}</tr>)}</tbody></table></div>
     <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>

@@ -475,3 +475,4 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-dropbtn:hover { background: #e3e7ff; border-color: var(--accent); }
 .ui-dropbtn.done { border-color: var(--line); background: #fff; color: var(--muted); }
 .ui-dropbtn.done small { color: var(--faint); }
+.ui-cols-line b { font-weight: 500; color: var(--ink); }
