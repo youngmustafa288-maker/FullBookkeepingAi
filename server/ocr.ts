@@ -1,6 +1,7 @@
 const OCR_PROMPT = `Extract all visible text and structured accounting data from this document.
 Return JSON containing the vendor or merchant, date, reference number, line items, subtotal, tax, total, currency, and payment method when visible.
-Use null for unreadable or missing values. Do not invent information.`
+Use null for unreadable or missing values. Do not invent information.
+For a bank statement, return bank, account_number, opening_balance, closing_balance and transactions: every row in order with date, description, debit, credit and balance exactly as printed. Never skip or merge rows.`
 
 type OcrResult = {
   text: string

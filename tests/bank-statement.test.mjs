@@ -34,3 +34,17 @@ test('picks the chart bank account',()=>{
  assert.equal(bankGlCode([...chart,{code:'1020-000',name:'Maybank current account',type:'Asset'}],'Bank Contoh Berhad'),'1000-000')
  assert.equal(bankGlCode([...chart,{code:'1020-000',name:'Maybank current account',type:'Asset'}],''),'')
 })
+
+test('reads the statement when OCR returns it as JSON',()=>{
+ const json='```json\n'+JSON.stringify({bank:'Bank Contoh Berhad',account_number:'5123-0098-7765',opening_balance:'48,250.00',closing_balance:58350,transactions:[
+  {date:'02/11/2026',description:'CASH WITHDRAWAL ATM PJ',debit:'500.00',credit:null,balance:'47,750.00'},
+  {date:'03/11/2026',description:'IBG CR HOTEL SERI PANTAI SDN',debit:null,credit:8400,balance:56150},
+  {date:'28/11/2026',description:'IBG DR PEMBEKAL PLASTIK MEGA',debit:null,credit:'2,200.00',balance:'58,350.00'}]})+'\n```'
+ const r=parseStatement(json),plain=parseStatement(csv)
+ assert.ok(r);assert.equal(r.opening,4825000);assert.equal(r.closing,5835000)
+ assert.deepEqual(r.rows.map(x=>x.sourceId),plain.rows.map(x=>x.sourceId))
+ assert.equal(r.accountNo,'5123-0098-7765');assert.equal(r.bank,'Bank Contoh Berhad')
+ // Opening given as a row instead of a field
+ const asRow=JSON.stringify({transactions:[{date:'01/11/2026',description:'OPENING BALANCE',balance:48250},{date:'02/11/2026',description:'ATM',debit:500,balance:47750},{date:'03/11/2026',description:'IBG CR',credit:8400,balance:56150}]})
+ assert.deepEqual(parseStatement(asRow).rows.map(x=>x.amount),[-50000,840000])
+})

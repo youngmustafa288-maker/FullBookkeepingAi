@@ -14,8 +14,43 @@ function isoDate(m){
  return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`
 }
 
+/** OCR returns JSON; turn statement rows in it back into plain lines ("date description amounts balance"). */
+function linesFromJson(text){
+ const body=text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')
+ if(!/^[[{]/.test(body))return null
+ let data;try{data=JSON.parse(body)}catch{return null}
+ const money=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):typeof v==='string'&&/^\(?-?[\d,]+(\.\d+)?\)?$/.test(v.trim())&&/\d/.test(v)?(v.trim().startsWith('(')?'-':'')+Number(v.replace(/[(),]/g,'')).toFixed(2):null
+ const lines=[]
+ const walk=node=>{
+  if(Array.isArray(node)){node.forEach(walk);return}
+  if(!node||typeof node!=='object')return
+  const entries=Object.entries(node)
+  const date=entries.map(([,v])=>v).find(v=>typeof v==='string'&&DATE.test(v))
+  const balance=entries.find(([k,v])=>/balance/i.test(k)&&!/opening|closing/i.test(k)&&money(v)!==null)
+  if(date&&balance){
+   const desc=entries.filter(([k,v])=>typeof v==='string'&&v!==date&&money(v)===null&&/desc|particular|detail|narrat|transaction|reference|remark|payee/i.test(k)).map(([,v])=>v).join(' ')
+   const amounts=entries.filter(([k,v])=>k!==balance[0]&&/debit|credit|withdraw|deposit|amount|money|\bdr\b|\bcr\b/i.test(k)&&money(v)!==null&&Number(money(v))!==0).map(([,v])=>money(v))
+   lines.push(/opening|brought forward/i.test(desc)?`OPENING BALANCE ${money(balance[1])}`:/closing|carried forward/i.test(desc)?`CLOSING BALANCE ${money(balance[1])}`:`${date} ${desc} ${amounts.join(' ')} ${money(balance[1])}`)
+   return
+  }
+  for(const [k,v] of entries){
+   if(/opening/i.test(k)&&money(v)!==null)lines.push(`OPENING BALANCE ${money(v)}`)
+   else if(/closing/i.test(k)&&money(v)!==null)lines.push(`CLOSING BALANCE ${money(v)}`)
+   else if(typeof v==='string'&&/bank/i.test(k+v)&&/bank|berhad|bhd/i.test(v)&&!/statement/i.test(v)&&v.length<80)lines.push(v)
+   else if(typeof v==='string'&&/account/i.test(k)&&/^[\d-]{6,}$/.test(v.trim()))lines.push(`Account: ${v.trim()}`)
+   else walk(v)
+  }
+ }
+ walk(data)
+ // Opening first, closing last, whatever order the JSON had them in.
+ const open=lines.filter(l=>l.startsWith('OPENING')),close=lines.filter(l=>l.startsWith('CLOSING')),rest=lines.filter(l=>!/^(OPENING|CLOSING) BALANCE/.test(l))
+ return [...rest.filter(l=>!DATE.test(l)),...open.slice(0,1),...rest.filter(l=>DATE.test(l)),...close.slice(0,1)].join('\n')
+}
+
 export function parseStatement(text){
- if(typeof text!=='string'||!/balance/i.test(text))return null
+ if(typeof text!=='string')return null
+ text=linesFromJson(text)??text
+ if(!/balance/i.test(text))return null
  const lines=text.split(/\r?\n/).map(l=>l.replace(/\|/g,' ').replace(/\t/g,' ').trim()).filter(Boolean)
  let opening=null,closing=null
  const rows=[]
