@@ -44,7 +44,7 @@ test('inbox: upload → AI proposal → correct and approve → files, export, s
   await click(button('Files'));assert.ok(document.body.textContent.includes('2026-11-01_Supplier_P100-CORRECTED'),'Files are renamed date_party_reference')
   await click(button('Export'));assert.ok(button('Xero',false))
   await click(button('Client setup'));assert.ok(document.body.textContent.includes('Chart of accounts'));assert.ok(document.body.textContent.includes('Key accounts'))
-  await click(button('Month-end'));assert.ok(document.body.textContent.includes('Schedules'))
+  await click(button('Month-end'));assert.ok(document.body.textContent.includes('Recurring entries'))
   await click(button('Bank recon'));assert.ok(button('Upload statement',false))
   await click(document.querySelector('[aria-label="Account and more"]'));await click(button('Reports'));assert.ok(document.body.textContent.includes('General Ledger'))
   await click(document.querySelector('[aria-label="Account and more"]'));await click(button('Audit log'));assert.ok(document.body.textContent.includes('approve-case'))
