@@ -27,7 +27,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   if(typeof task!=='string'||!Object.hasOwn(taskFiles,task)||typeof companyId!=='string'||JSON.stringify({ocrData,conversation}).length>220000)return res.status(400).json({error:'Choose an existing workflow, company and supported input.'})
   const {userDb}=await authorise(req,companyId);const {data,error}=await userDb.from('bookkeeping_workspaces').select('state').eq('company_id',companyId).maybeSingle();if(error)throw error
   const state=data?.state,context=state?.contexts
-  if(!context||['profile','vendors','glCodes','policies'].some(k=>!context[k]?.trim()))return res.status(422).json({error:'Upload the company setup records in Client configuration before processing transactions. The internal company context is incomplete.'})
+  if(!context||['profile','glCodes'].some(k=>!context[k]?.trim()))return res.status(422).json({error:'Finish Client setup first: fill in the company and upload the chart of accounts.'})
   if((state.documents?.length||0)>50000||(state.allocations?.length||0)>100000)return res.status(422).json({error:'This workspace is too large for one review. Split it by period first. No partial balance check was performed.'})
   const rules=await readFile(join(process.cwd(),'workflow/references/rules.md'),'utf8')
   const reviewedChart=[...parseChart(context.glCodes).values()].filter(a=>a.active).map(({code,name,type})=>({code,name,type}));
