@@ -114,7 +114,7 @@ export function Files(){
   }finally{setBusy('')}
  }
 
- const folder=(key:string,title:string,count:number,onClick:()=>void)=><button key={key} className="ui-folder" onClick={onClick}>
+ const folder=(key:string,title:string,count:number,onClick:()=>void)=><button key={key} className="ui-folder active" onClick={onClick}>
   <span className="ui-folder__tab"/><strong>{title}</strong><small>{count} file{count===1?'':'s'}</small>
  </button>
 
@@ -157,7 +157,7 @@ export function Files(){
    {!search&&year&&!month&&<div className="ui-folders">{months.map(m=>folder(m,monthName(m),live.filter(e=>e.date.startsWith(m)).length,()=>go(year,m)))}</div>}
    {!search&&month&&!kind&&<div className="ui-folders">
     {kinds.map(k=>folder(k,labelFor(k),inMonth.filter(e=>e.kind===k).length,()=>go(year,month,k)))}
-    <button className="ui-folder ui-folder--log" disabled={busy==='log'} onClick={()=>void downloadLog(month)} title="Excel list of every file this month: approved, edited, rejected, exported">
+    <button className="ui-folder active ui-folder--log" disabled={busy==='log'} onClick={()=>void downloadLog(month)} title="Excel list of every file this month: approved, edited, rejected, exported">
      <span className="ui-folder__tab"/><strong style={{display:'flex',alignItems:'center',gap:6}}><FileSpreadsheet size={15}/>Log</strong><small>{busy==='log'?'Preparing…':'Excel · approvals & edits'}</small>
     </button>
    </div>}
