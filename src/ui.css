@@ -487,3 +487,7 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-sheet__del button:hover { background: #fdece8; color: var(--danger); }
 .ui-listview { grid-template-rows: auto 1fr auto; }
 .ui-listview__foot { gap: 12px; flex-wrap: wrap; }
+.ui-confirm { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px 10px 16px; border-radius: 14px; background: #fff4e5; border: 1px solid #f3d9a8; font-size: 14px; animation: rise .2s both; }
+.ui-listview { grid-template-rows: auto auto 1fr auto; }
+.ui-listview { display: flex; flex-direction: column; }
+.ui-listview > .ui-listview__body { flex: 1; min-height: 0; }

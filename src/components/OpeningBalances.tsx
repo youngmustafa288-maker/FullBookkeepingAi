@@ -19,7 +19,7 @@ const textValue = (value:unknown):string => {
  return String(value)
 }
 
-async function readOpeningFile(file:File):Promise<SourceFile>{
+export async function readOpeningFile(file:File):Promise<SourceFile>{
  if(file.size===0||file.size>3_000_000)throw Error('Select a non-empty CSV/XLSX file below 3 MB.')
  const suffix=file.name.toLowerCase().split('.').pop()
  if(!['csv','xlsx'].includes(suffix||''))throw Error('Opening balances require a CSV or XLSX file.')

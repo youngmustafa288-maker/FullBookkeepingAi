@@ -36,10 +36,12 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices}:
   const codes=clean.map(r=>r.Code.toLowerCase()),dup=codes.find((c,i)=>codes.indexOf(c)!==i)
   if(dup){setNote(`Code ${dup.toUpperCase()} is used twice.`);return}
   setBusy(true);setNote('')
-  try{if(onSave&&await onSave(clean)){setList(clean);setDirty(false);setNote('Saved.')}}finally{setBusy(false)}
+  try{if(onSave&&await onSave(clean)){setList(clean);setDirty(false);setNote('Saved.');return true}}finally{setBusy(false)}
+  return false
  }
  const download=async()=>{setBusy(true);try{saveBlob(await toBlob({name:fileName,format:'xlsx',columns,rows:list,documentIds:[],journalIds:[]}),`${fileName}.xlsx`)}catch{saveBlob(await toBlob({name:fileName,format:'csv',columns,rows:list,documentIds:[],journalIds:[]}),`${fileName}.csv`)}finally{setBusy(false)}}
- const close=()=>{if(dirty&&!window.confirm('You have changes that are not saved. Close anyway?'))return;onClose()}
+ const [asking,setAsking]=useState(false)
+ const close=()=>{if(dirty){setAsking(true);return}onClose()}
 
  return <div className="ui-overlay" onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <div className="ui-card ui-viewer ui-listview" role="dialog" aria-label={title}>
@@ -51,6 +53,14 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices}:
      <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={close}><X size={16}/></button>
     </div>
    </div>
+   {asking&&<div className="ui-confirm" role="alertdialog" aria-label="Unsaved changes">
+    <span>You have changes that aren't saved.</span>
+    <div className="ui-row">
+     <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setAsking(false)}>Keep editing</button>
+     <button className="ui-btn ui-btn--white ui-btn--sm" onClick={onClose}>Discard</button>
+     <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy} onClick={async()=>{if(await save())onClose();else setAsking(false)}}>Save and close</button>
+    </div>
+   </div>}
    <div className="ui-viewer__body ui-listview__body" ref={bodyRef}>
     <table className={`ui-table ui-sheet${editable?' ui-sheet--edit':''}`}><thead><tr><th>#</th>{columns.map(c=><th key={c}>{c}</th>)}{editable&&<th/>}</tr></thead>
      <tbody>{shown.slice(0,2000).map(({r,i})=><tr key={i}><td>{i+1}</td>{columns.map(c=><td key={c} className={c==='Code'?'ui-mono':''}>

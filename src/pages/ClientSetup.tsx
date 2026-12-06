@@ -3,7 +3,7 @@ import {Check,ChevronDown,Maximize2,Plus,Trash2,Upload,UploadCloud,X} from 'luci
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {parseChart} from '../bookkeeping/ledger.mjs'
-import {OpeningBalances} from '../components/OpeningBalances'
+import {OpeningUpload} from '../components/OpeningUpload'
 import {AiMark} from '../components/AiButton'
 import {ListViewer} from '../components/ListViewer'
 import {readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
@@ -36,10 +36,13 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[showCols,setShowCols]=useState(false),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[showCols,setShowCols]=useState(false),[openingFile,setOpeningFile]=useState<File|null>(null),[openingOver,setOpeningOver]=useState(false)
+ const openingInput=useRef<HTMLInputElement>(null)
+ const openingJournal=state.journals.find(j=>j.kind==='opening'&&j.currency===(client?.currency||'MYR')),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
+ useEffect(()=>{if(bankName!=='Main bank'||!keys.bank)return;const n=accounts.find(a=>a.code===keys.bank)?.name;if(n)setBankName(n.replace(/\s*[-–]\s*(current|savings|business).*$/i,'').replace(/\b(current|savings)\s+account\b/i,'').trim()||n)},[keys.bank,accounts])
  const counts:Record<ListKind,number>={gl:accounts.length,suppliers:partyList(ctx.vendors,'Suppliers').size,customers:partyList(ctx.vendors,'Customers').size,tax:readSection(ctx.policies,'Tax codes').split('\n').filter(l=>/^\|/.test(l)&&!/^\|\s*-|Code/.test(l)).length}
  const rules=readRules(ctx.policies)
  const missingKeys=keyAccounts.filter(k=>k.required&&!keys[k.id])
@@ -65,6 +68,11 @@ export function ClientSetup(){
  const load=(file?:File,kind?:ListKind)=>run(async()=>{if(!file)return;const grid=await readGrid(file);if(grid.length<2)throw Error(`${file.name} has no rows.`);const cols=guessColumns(grid)
   const picked=kind||uploadKind.current
   setDraft({kind:picked,file:file.name,grid,cols});setShowCols(false);setOpen(null);setHowTo(null)})
+ useEffect(()=>{
+  if(!open)return
+  const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest('.ui-overlay')||t.closest(`[data-item="${open}"]`))return;setOpen(null)}
+  document.addEventListener('mousedown',down);return()=>document.removeEventListener('mousedown',down)
+ },[open])
  // Files dropped on this page (or routed here from the Inbox) are loaded one by one.
  const [queue,setQueue]=useState<File[]>([]),reading=useRef(false)
  useEffect(()=>{const take=()=>{const files=takeSetupFiles();if(files.length)setQueue(q=>[...q,...files])};take();window.addEventListener('bookai:setup-files',take);return()=>window.removeEventListener('bookai:setup-files',take)},[])
@@ -73,7 +81,7 @@ export function ClientSetup(){
   reading.current=true
   const [file,...rest]=queue;setQueue(rest)
   const guess=setupKindFromName(file.name)
-  if(guess==='opening'){reading.current=false;setOpen('opening');setSaved(`${file.name} looks like opening balances. Upload it in the Opening balances box below.`);return}
+  if(guess==='opening'){reading.current=false;setOpeningFile(file);setOpen('opening');setQueue(q=>[...q]);return}
   void readGrid(file).then(grid=>{
    const head=(grid[guessColumns(grid).headerAt]||[]).join(' ').toLowerCase()
    const kind:ListKind=guess||(/type|class|category/.test(head)?'gl':/rate|%/.test(head)?'tax':counts.gl===0?'gl':counts.suppliers===0?'suppliers':'customers')
@@ -115,7 +123,7 @@ export function ClientSetup(){
   if(kind==='tax'){const rows=readSection(ctx.policies,'Tax codes').split(/\r?\n/).filter(l=>/^\|/.test(l)&&!/^\|\s*-|\|\s*Code\s*\|/.test(l)).map(l=>l.split('|').map(x=>x.trim()).filter(Boolean)).map(c=>({Code:c[0]||'',Description:c[1]||'',Rate:c[2]||''}));return {columns:['Code','Description','Rate'],rows}}
   return {columns:['Code','Name'],rows:[...partyList(ctx.vendors,kind==='suppliers'?'Suppliers':'Customers').entries()].map(([name,code])=>({Code:code,Name:ctx.vendors.match(new RegExp(`\\|\\s*${code.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s*\\|\\s*([^|]+)\\|`))?.[1].trim()||name}))}
  }
- const Row=({id,done,optional,title,sub,children}:{id:string;done:boolean;optional?:boolean;title:string;sub:string;children?:React.ReactNode})=><div className={`ui-check-item${done?' done':''}${open===id?' open':''}`}>
+ const Row=({id,done,optional,title,sub,children}:{id:string;done:boolean;optional?:boolean;title:string;sub:string;children?:React.ReactNode})=><div data-item={id} className={`ui-check-item${done?' done':''}${open===id?' open':''}`}>
   <span className="ui-check-item__tick">{done?<Check size={13}/>:null}</span>
   <span className="ui-step-text"><strong>{title}{optional&&<em> optional</em>}</strong><small>{sub}</small></span>
   <span className="ui-row ui-check-item__actions">{children}</span>
@@ -168,9 +176,9 @@ export function ClientSetup(){
    <p className="ui-hint">Tick these off once per client. Drag each file from your computer onto its row. AI reads all of it before it touches a document.</p>
 
    <Row id="company" done={steps[0].ok} title="Company and software" sub={steps[0].ok?`${company.company} · ${softwareName(software)} · SST ${company.sst_registered==='yes'?'registered':'not registered'}`:'Name, accounting software and SST'}>
-    <button className={`ui-btn ${steps[0].ok?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('company')}>{open==='company'?'Close':steps[0].ok?'Edit':'Fill in'}</button>
+    <button className={`ui-btn ${steps[0].ok?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('company')}>{steps[0].ok?'Edit':'Fill in'}</button>
    </Row>
-   {open==='company'&&<div className="ui-check-item__body">
+   {open==='company'&&<div data-item="company" className="ui-check-item__body">
     <div className="ui-chips ui-chips--wrap">{softwares.map(sw=><button key={sw.id} className={pickedSw===sw.id?'active':''} onClick={()=>setPickedSw(sw.id)}>{sw.name}</button>)}</div>
     <div className="ui-form__grid">
      <label className="ui-field">Company name<input className="ui-input" value={company.company} onChange={e=>setCompany({...company,company:e.target.value})}/></label>
@@ -184,13 +192,13 @@ export function ClientSetup(){
    {listKinds.filter(k=>k.id!=='tax').map(listItem)}
 
    <Row id="keys" done={keysDone} title="Key accounts" sub={keysDone?keySummary.slice(0,3).join(' · ')+(keySummary.length>3?' …':''):accounts.length?`AI picked ${keySummary.length} from the chart. Check and save.`:'Upload the chart of accounts first'}>
-    {accounts.length>0&&<button className={`ui-btn ${keysDone?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('keys')}>{open==='keys'?'Close':keysDone?'Edit':'Check'}</button>}
+    {accounts.length>0&&<button className={`ui-btn ${keysDone?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('keys')}>{keysDone?'Edit':'Check'}</button>}
    </Row>
-   {open==='keys'&&<div className="ui-check-item__body">
+   {open==='keys'&&<div data-item="keys" className="ui-check-item__body">
    {accounts.length?<div className="ui-form__grid">
     {keyAccounts.map(k=><label key={k.id} className="ui-field">{k.label}{k.required?'':' (optional)'}
      <select className="ui-select" value={keys[k.id]||''} onChange={e=>setKeys({...keys,[k.id]:e.target.value})}><option value="">Choose</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>)}
-    <label className="ui-field">Bank name on statements<input className="ui-input" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="Maybank"/></label>
+    <label className="ui-field">Bank name (as on your statements)<input className="ui-input" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="Maybank"/><small className="ui-hint">Links uploaded statements to the main bank account.</small></label>
    </div>:<div className="ui-empty">Upload the chart of accounts first.</div>}
     <div className="ui-row"><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveKeys().then(ok=>{if(ok)setOpen(null)})}>Save</button></div>
    </div>}
@@ -198,9 +206,9 @@ export function ClientSetup(){
    {listKinds.filter(k=>k.id==='tax').map(listItem)}
 
    <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"'}>
-    <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('rules')}>{open==='rules'?'Close':rules.length?'Edit':'Add'}</button>
+    <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('rules')}>{rules.length?'Edit':'Add'}</button>
    </Row>
-   {open==='rules'&&<div className="ui-check-item__body">
+   {open==='rules'&&<div data-item="rules" className="ui-check-item__body">
    <div className="ui-filelist">{rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" disabled={busy} onClick={()=>setRules(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button></div>)}
     {!rules.length&&<div className="ui-empty">No rules yet.</div>}</div>
    <form className="ui-row" onSubmit={e=>{e.preventDefault();if(rule.trim()){void setRules([...rules,rule.trim()]);setRule('')}}}>
@@ -209,10 +217,17 @@ export function ClientSetup(){
    </form>
    </div>}
 
-   <Row id="opening" done={false} optional title="Opening balances" sub="Balances on the day you start using BookAI">
-    <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('opening')}>{open==='opening'?'Close':'Add'}</button>
-   </Row>
-   {open==='opening'&&<div className="ui-check-item__body ui-legacy"><OpeningBalances clientId={activeClientId} currency={client?.currency||'MYR'}/></div>}
+   <div data-item="opening" className={`ui-dropzone${openingOver?' over':''}`} data-drop-label="Drop opening balances here"
+    onDragOver={e=>{if(!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();setOpeningOver(true)}}
+    onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOpeningOver(false)}}
+    onDrop={e=>{e.preventDefault();setOpeningOver(false);const f=e.dataTransfer.files?.[0];if(f){setOpeningFile(f);setOpen('opening')}}}>
+    <Row id="opening" done={Boolean(openingJournal)} optional title="Opening balances" sub={openingJournal?`Saved as of ${openingJournal.date} · ${openingJournal.lines.length} accounts`:'Balances on the day you start using BookAI'}>
+     {!openingJournal&&<button className="ui-dropbtn" disabled={busy} onClick={()=>openingInput.current?.click()} title="Drag a file here or click to browse"><UploadCloud size={15}/><span>Drop file<small>or browse</small></span></button>}
+     {openingJournal&&<button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('opening')}>View</button>}
+    </Row>
+    <input ref={openingInput} type="file" hidden accept=".csv,.xlsx" onChange={e=>{const f=e.target.files?.[0];if(f){setOpeningFile(f);setOpen('opening')}e.target.value=''}}/>
+    {open==='opening'&&<div className="ui-check-item__body"><OpeningUpload file={openingFile} currency={client?.currency||'MYR'} clientId={activeClientId} onDone={m=>{setSaved(m);setOpeningFile(null);setOpen(null)}}/></div>}
+   </div>
 
    <input ref={fileRef} type="file" hidden accept=".csv,.xlsx,.txt" onChange={e=>{void load(e.target.files?.[0]);e.target.value=''}}/>
   </div>
