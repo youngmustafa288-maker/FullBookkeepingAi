@@ -66,6 +66,7 @@ export interface ReviewItem {
   missing?: string[]
   reviewed?: boolean
   reviewNote?: string
+  userNote?: string
   id: string
   clientId: string
   workflow: Exclude<WorkflowId, 'reporting'>

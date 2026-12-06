@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowRight,ArrowUp,ExternalLink,Maximize2,Upload} from 'lucide-react'
+import {ArrowRight,ArrowUp,Camera,ExternalLink,Maximize2,Upload,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
@@ -37,7 +37,9 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {upload,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
  const client=clients.find(c=>c.id===activeClientId)!
  const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
- const fileRef=useRef<HTMLInputElement>(null)
+ const fileRef=useRef<HTMLInputElement>(null),cameraRef=useRef<HTMLInputElement>(null)
+ // Files wait here so the user can add a note before AI reads them.
+ const [staged,setStaged]=useState<File[]>([]),[note,setNote]=useState('')
 
  const exported=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
  const rows=useMemo(()=>reviews.filter(r=>r.clientId===activeClientId).map(r=>{
@@ -56,7 +58,9 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  useEffect(()=>{if(!needs.length&&ready.length&&tab==='needs')setTab('ready')},[needs.length,ready.length])
 
  const setupReady=Boolean(state.contexts.profile.trim()&&state.contexts.glCodes.trim())
- const onFiles=(files:FileList|null)=>{if(files&&files.length)routeFiles(files,'inbox',p=>navigate(p),list=>void upload(list));if(fileRef.current)fileRef.current.value=''}
+ const onFiles=(files:FileList|null)=>{if(files&&files.length)routeFiles(files,'inbox',p=>navigate(p),list=>setStaged(old=>[...old,...list].slice(0,50)));if(fileRef.current)fileRef.current.value='';if(cameraRef.current)cameraRef.current.value=''}
+ const sendStaged=()=>{const list=staged,text=note;setStaged([]);setNote('');void upload(list,'auto',text)}
+ const cancel=()=>{setStaged([]);setNote('')}
  const segments=[{n:readyToExport,c:'#0b0c0e',label:`${readyToExport} ready to export`},{n:ready.length,c:'#9aa0aa',label:`${ready.length} ready to approve`},{n:needs.length,c:'#1f2de6',label:`${needs.length} need you`},{n:failed.length,c:'#d9442f',label:`${failed.length} can't be read`}]
 
  return <>
@@ -82,17 +86,28 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
     <div style={{left:88,top:26,width:62,height:80,background:'#0b0c0e',animationDelay:'1s'}}><span style={{width:'70%',background:'#4a505b'}}/><span style={{width:'90%',background:'#3a3f47'}}/><em style={{color:'#9aa0aa'}}>XLSX</em></div>
    </div>
    <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:12}}>
-    {processing?<>
+    {staged.length&&!processing?<>
+     <div style={{fontSize:22,fontWeight:500,letterSpacing:'-.03em'}}>{staged.length} file{staged.length===1?'':'s'} ready</div>
+     <div className="ui-staged">{staged.map((f,i)=><span key={i} className="ui-staged__file">{/^image\//.test(f.type)&&<img src={URL.createObjectURL(f)} alt="" onLoad={e=>URL.revokeObjectURL((e.target as HTMLImageElement).src)}/>}<span>{f.name}</span><button aria-label={`Remove ${f.name}`} onClick={()=>setStaged(old=>old.filter((_,j)=>j!==i))}><X size={13}/></button></span>)}</div>
+     <textarea className="ui-input ui-staged__note" rows={2} value={note} onChange={e=>setNote(e.target.value)} placeholder="Add a note (optional), e.g. paid with company card, lunch with client" aria-label="Note for these files"/>
+     <div className="ui-row">
+      <button className="ui-btn ui-btn--primary" onClick={sendStaged}><Upload size={16}/>Upload</button>
+      <button className="ui-btn ui-btn--white ui-touch" onClick={()=>cameraRef.current?.click()}><Camera size={16}/>Another photo</button>
+      <button className="ui-btn ui-btn--white" onClick={()=>fileRef.current?.click()}>Add files</button>
+      <button className="ui-btn ui-btn--ghost" onClick={cancel}>Cancel</button>
+     </div>
+    </>:processing?<>
      <div className="ui-spread"><span style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>{stage||'Working'}…</span><span className="ui-mono" style={{color:'var(--accent)',fontSize:16}}>{progress}%</span></div>
      <div className="ui-progress"><i style={{width:`${Math.max(progress,6)}%`}}/></div>
      <span className="ui-small ui-muted">AI reads each file, sorts it, and puts it here for you to check.</span>
     </>:<>
      <div style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>Drop this month's documents here</div>
      <div className="ui-muted" style={{fontSize:14,lineHeight:1.5}}>Receipts, bills, invoices and bank statements, all mixed together. AI sorts them for you.</div>
-     <div className="ui-row"><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
+     <div className="ui-row"><button className="ui-btn ui-btn--primary ui-touch" onClick={()=>cameraRef.current?.click()}><Camera size={16}/>Take photo</button><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
     </>}
    </div>
   </div>}
+  <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e=>onFiles(e.target.files)} aria-label="Take a photo"/>
   <input ref={fileRef} type="file" multiple hidden accept={acceptedFiles} onChange={e=>{onFiles(e.target.files);e.target.value=''}} aria-label="Upload documents"/>
 
   <div className="ui-rise" style={{animationDelay:'.1s',display:'flex',flexDirection:'column',gap:10}}>
@@ -123,7 +138,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={async()=>{setProblem('');try{if(r.actions?.some(a=>a.type==='journal'))await editReview(r.id,r.fields,true);await approveReview(r.id)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}})}
+     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}})}
      onSaveRule={async rule=>{setProblem('');try{const rules=readRules(state.contexts.policies);if(!rules.includes(rule))await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])})}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.')}}}
      busy={busy||processing} chart={state.contexts.glCodes} rules={readRules(state.contexts.policies)}
     />)
@@ -186,6 +201,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {item.date&&<><dt>Date</dt><dd>{item.date}</dd></>}
      {item.amount>0&&<><dt>Amount</dt><dd className="ui-mono">{money(item.amount,item.currency)}</dd></>}
      <dt>File</dt><dd>{item.filename}</dd>
+     {item.userNote&&<><dt>Your note</dt><dd>{item.userNote}</dd></>}
     </dl>
     {entryLines.length>0&&<div className="ui-entry">
      <span className="ui-entry__title">Accounts</span>

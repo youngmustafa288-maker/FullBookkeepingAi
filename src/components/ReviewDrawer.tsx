@@ -82,6 +82,7 @@ export function ReviewDrawer({item,onClose,onApprove,onReject}:Props){
       {lines.some(isQuestion)&&<ol>{lines.filter(isQuestion).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
      </div></div>}
      {current.exception&&current.missing&&current.missing.length>0&&<ul className="ui-ai-missing">{current.missing.slice(0,3).map((m,i)=><li key={i}>{clean(m)}</li>)}</ul>}
+     {current.userNote&&<div className="ui-note-you"><span>Your note</span>{current.userNote}</div>}
      {error&&<div role="alert" className="ui-alert">{error}</div>}
 
      <div className="ui-review__block">

@@ -11,7 +11,7 @@ export interface BatchFile{name:string;status:'queued'|'reading'|'checking'|'don
 export interface Batch{id:number;files:BatchFile[];done:boolean;stopping?:boolean;stopped?:boolean}
 interface Value{
  messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
- upload:(files:FileList|File[],task?:string)=>Promise<void>
+ upload:(files:FileList|File[],task?:string,note?:string)=>Promise<void>
  send:(text:string,task?:string,extra?:unknown)=>Promise<void>
  clearFailed:()=>void
  batch:Batch|null;clearBatch:()=>void;stop:()=>void
@@ -25,7 +25,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string},withHistory=true,replaces='')=>{
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string},withHistory=true,replaces='')=>{
   // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
   const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
@@ -41,7 +41,8 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   }
   return result as Record<string,unknown>
  }
- const upload=async(input:FileList|File[],task='auto')=>{
+ const upload=async(input:FileList|File[],task='auto',note='')=>{
+  note=note.trim().slice(0,1000)
   if(busy.current)return
   const files=Array.from(input).slice(0,50)
   busy.current=true;setProcessing(true);setProgress(0)
@@ -61,7 +62,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
      sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
      push({role:'user',content:`Uploaded ${file.name}.`})
      setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime},false)
+     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false)
      mark(i,describe(result))
     }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
    }
@@ -72,9 +73,9 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   busy.current=true;setProcessing(true);setStage('Thinking')
   push({role:'user',content:text.trim()})
   try{
-   const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string}}|undefined)?.answering_case
+   const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string}}|undefined)?.answering_case
    // An answer to one card is about that file only: no other files or earlier chat go with it.
-   if(answering)await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||''}:undefined,false,answering.id)
+   if(answering)await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||''}:undefined,false,answering.id)
    else await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})
   }
   catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'})}

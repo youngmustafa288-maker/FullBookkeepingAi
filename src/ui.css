@@ -557,3 +557,15 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
   .ui-review__form { overflow: visible; }
   .ui-review__grid { grid-template-columns: 1fr; }
 }
+
+/* Upload: photo button on phones, note before upload */
+.ui-touch { display: none; }
+@media (pointer: coarse), (max-width: 700px) { .ui-touch { display: inline-flex; } }
+.ui-staged { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-staged__file { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 10px; border-radius: 12px; background: var(--canvas); font-size: 13px; }
+.ui-staged__file img { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; }
+.ui-staged__file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ui-staged__file button { border: 0; background: #fff; width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; cursor: pointer; color: var(--muted); }
+.ui-staged__note { width: 100%; height: auto; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+.ui-note-you { display: grid; gap: 4px; padding: 10px 14px; border-radius: 12px; background: #fff8e6; font-size: 14px; }
+.ui-note-you span { font-size: 12px; color: var(--faint); }
