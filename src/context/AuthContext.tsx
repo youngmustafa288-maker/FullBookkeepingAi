@@ -25,9 +25,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false)
     })
 
+    // Token refreshes happen when the tab regains focus. Keep the same user object so the app does not reload.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session)
-      setUser(session?.user ?? null)
+      setUser(prev => (prev?.id && prev.id === session?.user?.id ? prev : session?.user ?? null))
       setLoading(false)
     })
 

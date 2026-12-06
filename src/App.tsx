@@ -17,10 +17,13 @@ import { NewClient } from './components/NewClient'
 import type { PageId } from './types'
 import { Loader2 } from 'lucide-react'
 
+const pages:PageId[]=['inbox','files','bank','month-end','export','setup','reports','audit']
+
 function BookAIApp() {
   const { user, loading, signOut } = useAuth()
   const book=useBookkeeping()
-  const [page, setPage] = useState<PageId>('inbox')
+  const [page, setPageState] = useState<PageId>(()=>{const h=window.location.hash.slice(1);return (pages.includes(h as PageId)?h:'inbox') as PageId})
+  const setPage=(p:PageId)=>{setPageState(p);if(window.location.hash!==`#${p}`)window.history.replaceState(null,'',`#${p}`)}
 
   if (!localMode && loading) {
     return (
