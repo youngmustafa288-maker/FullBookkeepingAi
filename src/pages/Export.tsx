@@ -1,9 +1,9 @@
 import {useMemo,useState} from 'react'
-import {ArrowRight,Check,Download} from 'lucide-react'
+import {ArrowRight,Check,ChevronDown,Download,FileText} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {AiMark} from '../components/AiButton'
-import {AccountsLedger} from '../components/AccountsLedger'
+import {DocViewer} from '../components/DocViewer'
 import {labelFor,kindOrder} from '../lib/docTypes'
 import {readSetting,rm,softwareName,softwares,writeSetting} from '../lib/clientSettings'
 import {planExport,toBlob,type ExportFile} from '../lib/exporters'
@@ -15,7 +15,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const {state,act,busy,error:bookError}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
  const software=readSetting(state.contexts.profile,'accounting_software')||''
- const [onlyNew,setOnlyNew]=useState(true),[month,setMonth]=useState('all'),[off,setOff]=useState<Set<string>>(new Set()),[open,setOpen]=useState(''),[working,setWorking]=useState(false),[problem,setProblem]=useState(''),[done,setDone]=useState('')
+ const [onlyNew,setOnlyNew]=useState(true),[month,setMonth]=useState('all'),[off,setOff]=useState<Set<string>>(new Set()),[open,setOpen]=useState(''),[working,setWorking]=useState(false),[problem,setProblem]=useState(''),[done,setDone]=useState(''),[openType,setOpenType]=useState<string|null>(null),[viewing,setViewing]=useState<Entry|null>(null)
 
  const exportedDocs=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
  const exportedJournals=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.journalIds)),[state.exports])
@@ -26,7 +26,13 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const kinds=kindOrder.filter(k=>docs.some(d=>d.kind===k))
  const tiles=[...kinds.map(k=>({id:k,label:labelFor(k),count:docs.filter(d=>d.kind===k).length,total:docs.filter(d=>d.kind===k).reduce((n,d)=>n+d.amount,0)})),
   ...(adjustments.length?[{id:'adjustment',label:labelFor('adjustment'),count:adjustments.length,total:adjustments.reduce((n,j)=>n+j.debitTotal,0)}]:[])]
- const ledgerJournals=state.journals.filter(j=>inScope(j.date)&&(!onlyNew||!exportedJournals.has(j.id))&&(j.kind==='adjustment'?!off.has('adjustment'):!j.sourceDocumentId||!off.has(state.documents.find(d=>d.id===j.sourceDocumentId)?.kind||'')))
+
+ type Entry={id:string;date:string;party:string;reference:string;evidence:string;page:number|null;amount:number;accounts:string}
+ const control=new Set([state.controlAccounts?.customer,state.controlAccounts?.supplier,...Object.values(state.controlAccounts?.banks||{})].filter(Boolean) as string[])
+ const lineText=(lines:{code:string;name:string;debit:number;credit:number}[])=>lines.map(l=>`${l.debit?'Dr':'Cr'} ${l.code} ${l.name}`).join(' · ')
+ const entriesFor=(id:string):Entry[]=>id==='adjustment'
+  ?adjustments.map(j=>({id:j.id,date:j.date,party:j.description||'Month-end entry',reference:j.reference,evidence:'',page:null,amount:j.debitTotal,accounts:lineText(j.lines)}))
+  :docs.filter(d=>d.kind===id).sort((x,y)=>x.date.localeCompare(y.date)).map(d=>{const j=state.journals.find(x=>x.sourceDocumentId===d.id);return {id:d.id,date:d.date,party:d.party,reference:d.reference,evidence:d.evidence,page:d.page??null,amount:d.amount,accounts:j?lineText([...j.lines].sort((x,y)=>Number(control.has(x.code))-Number(control.has(y.code)))):''}})
  const chosenDocs=docs.filter(d=>!off.has(d.kind)).map(d=>d.id)
  const chosenJournals=off.has('adjustment')?[]:adjustments.map(j=>j.id)
 
@@ -82,19 +88,29 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
    </div>
 
    <div className="ui-card ui-form">
-    <h2 className="ui-h2"><b>3</b>What to export</h2>
-    {tiles.length?<div className="ui-tiles">{tiles.map(t=><button key={t.id} className={`ui-tile${off.has(t.id)?'':' on'}`} onClick={()=>setOff(s=>{const n=new Set(s);n.has(t.id)?n.delete(t.id):n.add(t.id);return n})}>
-     <span className="ui-tile__tick">{!off.has(t.id)&&<Check size={12}/>}</span><strong>{t.label}</strong><small>{t.count} · {rm(t.total,client?.currency)}</small>
-    </button>)}</div>:<div className="ui-empty">{onlyNew?'Everything approved is already exported.':'Nothing approved yet.'}</div>}
+    <div className="ui-spread"><h2 className="ui-h2"><b>3</b>What to export</h2><span className="ui-hint">Tick what goes in. Open a type to see each entry and its document.</span></div>
+    {tiles.length?<div className="ui-types">{tiles.map(t=>{const isOpen=openType===t.id,on=!off.has(t.id);return <div key={t.id} className={`ui-type${on?' on':''}${isOpen?' open':''}`}>
+     <div className="ui-type__row">
+      <button className="ui-type__tick" aria-label={`${on?'Leave out':'Include'} ${t.label}`} onClick={()=>setOff(s=>{const n=new Set(s);n.has(t.id)?n.delete(t.id):n.add(t.id);return n})}>{on&&<Check size={12}/>}</button>
+      <button className="ui-type__name" aria-expanded={isOpen} onClick={()=>setOpenType(isOpen?null:t.id)}>
+       <strong>{t.label}</strong><small>{t.count} entr{t.count===1?'y':'ies'}</small>
+       <span className="ui-mono">{rm(t.total,client?.currency)}</span><ChevronDown size={16} className="ui-step-chev"/>
+      </button>
+     </div>
+     {isOpen&&<div className="ui-type__entries">{entriesFor(t.id).map(e=><div key={e.id} className="ui-type__entry">
+      <span className="ui-mono ui-ledger__date">{e.date}</span>
+      <span className="ui-ledger__desc"><strong>{e.party}</strong>
+       {e.evidence?<button className="ui-doclink" onClick={()=>setViewing(e)}><FileText size={13}/>{e.reference}{e.page?` · p.${e.page}`:''}</button>:<small>{e.reference}</small>}
+      </span>
+      <span className="ui-type__acct">{e.accounts||<em>No journal yet</em>}</span>
+      <span className="ui-mono">{rm(e.amount,client?.currency)}</span>
+     </div>)}</div>}
+    </div>})}</div>:<div className="ui-empty">{onlyNew?'Everything approved is already exported. Untick "Only new" to see it.':'Nothing approved yet.'}</div>}
    </div>
-
-   <div className="ui-card ui-form">
-    <div className="ui-spread"><h2 className="ui-h2"><b>4</b>Check by account</h2><span className="ui-hint">AR, AP and every other account. Open one to see its entries and source documents.</span></div>
-    <AccountsLedger state={state} journals={ledgerJournals} currency={client?.currency}/>
-   </div>
+   {viewing&&<DocViewer evidence={viewing.evidence} page={viewing.page} title={`${viewing.party} · ${viewing.reference}`} onClose={()=>setViewing(null)}/>}
 
    {plan&&plan.files.length>0&&<div className="ui-card ui-form">
-    <h2 className="ui-h2"><b>5</b>Files for {softwareName(software)}</h2>
+    <h2 className="ui-h2"><b>4</b>Files for {softwareName(software)}</h2>
     {!plan.confirmed&&<p className="ui-hint">Do one test import first and check the columns match your {softwareName(software)} template.</p>}
     <div className="ui-filelist">{plan.files.map(f=><FileRow key={f.name} f={f} open={open===f.name} toggle={()=>setOpen(open===f.name?'':f.name)}/>)}</div>
     {warns.map(w=><div key={w.id} className="ui-alert ui-alert--info">{w.text}</div>)}
