@@ -6,6 +6,7 @@ import {askJson} from '../server/ai.js'
 import {allowedCaseActions,validateCaseActions} from '../src/bookkeeping/cases.mjs'
 import {parseChart} from '../src/bookkeeping/ledger.mjs'
 import {scopeRecords} from '../src/bookkeeping/scope.mjs'
+import {parseStatement,bankGlCode} from '../server/bank-statement.mjs'
 /** Jobs that reason across many records at once get the stronger model. */
 const heavyJobs=new Set(['bank-reconciliation','month-end'])
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting',auto:'auto','month-end':'month-end',recurring:'recurring'}
@@ -42,6 +43,21 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   if((state.documents?.length||0)>50000||(state.allocations?.length||0)>100000)return res.status(422).json({error:'This workspace is too large for one review. Split it by period first. No partial balance check was performed.'})
   const rules=await readFile(join(process.cwd(),'workflow/references/rules.md'),'utf8')
   const reviewedChart=[...parseChart(context.glCodes).values()].filter(a=>a.active).map(({code,name,type})=>({code,name,type}));
+  // Bank statements are read by code, not AI: every line must be copied exactly and add up, and AI is slow at that.
+  const statement=['auto','bank-reconciliation'].includes(task)?parseStatement(String(ocrData?.extracted?.rawText||'')):null
+  const account=statement?bankGlCode(reviewedChart,statement.bank):''
+  if(statement&&account){
+   const rm=(c:number)=>`RM${(c/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
+   const seen=new Set((state.bankRows||[]).filter((r:{account:string})=>r.account===account).map((r:{sourceId:string})=>r.sourceId))
+   const repeat=statement.rows.filter(r=>seen.has(r.sourceId)).length
+   const first=statement.rows[0].date,last=statement.rows[statement.rows.length-1].date
+   const fields={party:statement.bank||reviewedChart.find(a=>a.code===account)?.name||'Bank statement',reference:statement.accountNo?`Statement ${statement.accountNo}`:`Statement ${first.slice(0,7)}`,date:last,amount:(statement.closing/100).toFixed(2),currency:statement.currency,bankAccount:account}
+   const result=repeat===statement.rows.length?{message:'This statement is already imported. Nothing new to add.',extracted_fields:fields,confidence:1,warnings:[],missing_evidence:[],blocked:false,actions:[]}
+    :repeat>0?{message:`Bank statement ${first} to ${last}. ${repeat} of ${statement.rows.length} lines are already imported.\n1. Is this a duplicate or a corrected statement?`,extracted_fields:fields,confidence:1,warnings:[],missing_evidence:['Some lines already imported'],blocked:true,actions:[]}
+    :{message:`Bank statement ${first} to ${last}, ${statement.rows.length} lines. Opening ${rm(statement.opening)}, closing ${rm(statement.closing)}. Balances add up.`,extracted_fields:fields,confidence:1,warnings:statement.warnings,missing_evidence:[],blocked:false,
+      actions:[{type:'bank-import',payload:{account,currency:statement.currency,opening:statement.opening,closing:statement.closing,rows:statement.rows}}]}
+   return res.json({task,result:{...result,actions:validateCaseActions(result.actions)},model_used:'code',confidence:1,status:'draft',external_posted:false})
+  }
   const history=Array.isArray(conversation)?conversation.slice(-20).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content||'').slice(0,15000)})):[]
   // Fixed parts first (rules, contract, client profile) so the provider can cache them; per-request parts last.
   const records=scopeRecords(state,JSON.stringify({ocrData,conversation:history}))

@@ -1,0 +1,61 @@
+/**
+ * Reads a bank statement straight from its text (CSV, XLSX text or OCR text of a PDF), without AI.
+ * Each line's signed amount comes from the change in the running balance, so Debit/Credit
+ * column order does not matter. Returns null when the text does not look like a statement
+ * or does not add up; the caller then falls back to AI.
+ */
+const DATE=/^\W*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b|^\W*(\d{4})-(\d{2})-(\d{2})\b/
+const NUM=/-?\(?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})|-?\(?\d+(?:\.\d{1,2})/g
+const cents=s=>{const neg=/^-|^\(/.test(s);const v=Math.round(Number(s.replace(/[(),-]/g,''))*100);return neg?-v:v}
+
+function isoDate(m){
+ if(m[4])return `${m[4]}-${m[5]}-${m[6]}`
+ const y=m[3].length===2?`20${m[3]}`:m[3]
+ return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`
+}
+
+export function parseStatement(text){
+ if(typeof text!=='string'||!/balance/i.test(text))return null
+ const lines=text.split(/\r?\n/).map(l=>l.replace(/\|/g,' ').replace(/\t/g,' ').trim()).filter(Boolean)
+ let opening=null,closing=null
+ const rows=[]
+ for(const line of lines){
+  const nums=[...line.matchAll(NUM)].map(m=>m[0])
+  if(/opening balance|balance b\/?f|brought forward/i.test(line)&&nums.length){opening=cents(nums[nums.length-1]);continue}
+  if(/closing balance|balance c\/?f|carried forward/i.test(line)&&nums.length){closing=cents(nums[nums.length-1]);continue}
+  const d=line.match(DATE);if(!d)continue
+  const rest=line.slice(d[0].length)
+  const amounts=[...rest.matchAll(NUM)].map(m=>m[0]).filter(n=>/\./.test(n)) // money always has decimals; skips years/refs
+  if(amounts.length<2)continue
+  const description=rest.replace(NUM,' ').replace(/\s+/g,' ').replace(/^[\s,;]+|[\s,;]+$/g,'')
+  rows.push({date:isoDate(d),description,balance:cents(amounts[amounts.length-1]),moved:amounts.slice(0,-1).map(cents)})
+ }
+ if(rows.length<2)return null
+ const start=opening??null
+ if(start===null)return null
+ let prev=start
+ const out=[],warnings=[],perDay={}
+ for(const r of rows){
+  const amount=r.balance-prev
+  if(amount===0||!r.moved.some(m=>Math.abs(m)===Math.abs(amount)))return null // the line's own figure must match the balance change
+  const n=perDay[r.date]=(perDay[r.date]||0)+1
+  out.push({sourceId:`${r.date}:${n}:${amount}`,date:r.date,amount,reference:r.description.slice(0,140)})
+  if(/\bDR\b/.test(r.description)&&amount>0)warnings.push(`${r.date} "${r.description}" says DR but money came in.`)
+  if(/\bCR\b/.test(r.description)&&amount<0)warnings.push(`${r.date} "${r.description}" says CR but money went out.`)
+  prev=r.balance
+ }
+ if(closing!==null&&closing!==prev)return null
+ const accountNo=text.match(/account(?:\s*(?:no\.?|number))?\s*[:#]?\s*([\d-]{6,})/i)?.[1]||''
+ const bank=text.match(/^\s*([A-Z][\w&.' ]*\bBank\b[\w&.' ]*|Bank\s+[A-Z][\w&.' ]*)$/mi)?.[1]?.trim().split(/\s{2,}/)[0]||''
+ const currency=text.match(/\b(USD|SGD|EUR|GBP|AUD|CNY|JPY|IDR|THB)\b/)?.[1]||'MYR'
+ return {currency,opening:start,closing:prev,rows:out,warnings,accountNo,bank}
+}
+
+/** The chart's bank account for this statement: the only bank account, or the one named like the bank. */
+export function bankGlCode(chart,bankName){
+ const banks=chart.filter(a=>a.type==='Asset'&&/bank/i.test(a.name))
+ if(banks.length===1)return banks[0].code
+ const words=String(bankName||'').toLowerCase().split(/\W+/).filter(w=>w.length>3&&!['bank','berhad','bhd'].includes(w))
+ const hit=banks.filter(a=>words.some(w=>a.name.toLowerCase().includes(w)))
+ return hit.length===1?hit[0].code:''
+}
