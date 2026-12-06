@@ -49,23 +49,34 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   const mark=(i:number,patch:Partial<BatchFile>)=>setBatch(b=>b&&{...b,files:b.files.map((f,j)=>j===i?{...f,...patch}:f)})
   stopRef.current=false
   setBatch({id:Date.now(),done:false,files:files.map(f=>({name:f.name,status:'queued'}))})
-  try{
-   for(let i=0;i<files.length;i++){
-    if(stopRef.current){setBatch(b=>b&&{...b,stopped:true,files:b.files.map((f,j)=>j>=i?{...f,status:'stopped',detail:'Not processed'}:f)});break}
-    const file=files[i],fail=(reason:string)=>{mark(i,{status:'failed',detail:reason});setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))}
-    setProgress(Math.round(i/files.length*100))
-    if(file.size>3_000_000){fail('File is over 3 MB. Split or compress it.');continue}
-    if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, CSV, XLSX or text.');continue}
-    try{
-     setStage(`Reading ${file.name}`);mark(i,{status:'reading'})
-     const mime=mimeFor(file),extracted=await runOCR(await fileToBase64(file),mime,activeClientId,file.name)
-     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
-     push({role:'user',content:`Uploaded ${file.name}.`})
-     setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false)
-     mark(i,describe(result))
-    }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
+  // How many files AI reads at the same time grows with the batch. Bank statements stay one by one so matching sees earlier lines.
+  const lanes=task==='bank-reconciliation'?1:Math.min(files.length,files.length<=3?files.length:files.length<=10?3:5)
+  let next=0,finished=0
+  const one=async(i:number)=>{
+   const file=files[i],fail=(reason:string)=>{mark(i,{status:'failed',detail:reason});setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))}
+   if(file.size>3_000_000){fail('File is over 3 MB. Split or compress it.');return}
+   if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, CSV, XLSX or text.');return}
+   try{
+    setStage(lanes>1?`Reading ${lanes} files at a time`:`Reading ${file.name}`);mark(i,{status:'reading'})
+    const mime=mimeFor(file),extracted=await runOCR(await fileToBase64(file),mime,activeClientId,file.name)
+    sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
+    push({role:'user',content:`Uploaded ${file.name}.`})
+    if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
+    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false)
+    mark(i,describe(result))
+   }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
+  }
+  const lane=async()=>{
+   while(next<files.length){
+    if(stopRef.current)return
+    const i=next++
+    await one(i)
+    finished++;setProgress(Math.round(finished/files.length*100))
    }
+  }
+  try{
+   await Promise.all(Array.from({length:Math.max(1,lanes)},lane))
+   if(stopRef.current&&next<files.length){const from=next;setBatch(b=>b&&{...b,stopped:true,files:b.files.map((f,j)=>j>=from?{...f,status:'stopped',detail:'Not processed'}:f)})}
   }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100);setBatch(b=>b&&{...b,done:true,stopping:false})}
  }
  const send=async(text:string,task='auto',extra?:unknown)=>{
