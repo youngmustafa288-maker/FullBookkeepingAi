@@ -6,6 +6,8 @@ import {askJson} from '../server/ai.js'
 import {allowedCaseActions,validateCaseActions} from '../src/bookkeeping/cases.mjs'
 import {parseChart} from '../src/bookkeeping/ledger.mjs'
 import {scopeRecords} from '../src/bookkeeping/scope.mjs'
+/** Jobs that reason across many records at once get the stronger model. */
+const heavyJobs=new Set(['bank-reconciliation','month-end'])
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting',auto:'auto','month-end':'month-end',recurring:'recurring'}
 const contract=`You are the bookkeeping assistant inside the user's existing drag-and-drop/chat workspace. Keep transaction subtypes internal and send changes to the Review Queue. Never instruct the user to navigate 16 new workflows.
 Return {message:string,extracted_fields:object,confidence:number|null,warnings:string[],missing_evidence:string[],blocked:boolean,actions:[{type:string,payload:object}]}.
@@ -34,7 +36,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const history=Array.isArray(conversation)?conversation.slice(-20).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content||'').slice(0,15000)})):[]
   // Fixed parts first (rules, contract, client profile) so the provider can cache them; per-request parts last.
   const records=scopeRecords(state,JSON.stringify({ocrData,conversation:history}))
-  const {result,model}=await askJson([rules,contract].join('\n\n'),{company_context:context,approved_active_gl_codes:reviewedChart,available_action_types:allowedCaseActions,current_job:task,available_records:records,conversation:history,source:ocrData||null})
+  const {result,model}=await askJson([rules,contract].join('\n\n'),{company_context:context,approved_active_gl_codes:reviewedChart,available_action_types:allowedCaseActions,current_job:task,available_records:records,conversation:history,source:ocrData||null},heavyJobs.has(task)?process.env.BOOKKEEPING_MODEL_PRO||'deepseek/deepseek-v4-pro':undefined)
   const actions=validateCaseActions(result.actions||[])
   return res.json({task,result:{...result,actions},model_used:model,confidence:typeof result.confidence==='number'?Math.max(0,Math.min(1,result.confidence)):null,status:'draft',external_posted:false})
  }catch(e){const err=e as Error&{status?:number};return res.status(err.status||400).json({error:err.name==='AbortError'?'AI timed out. No records were approved.':err.message})}
