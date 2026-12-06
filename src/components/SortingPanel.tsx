@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react'
-import {Check,FileText,Loader2,Upload,X} from 'lucide-react'
+import {Check,FileText,Loader2,Square,Upload,X} from 'lucide-react'
 import {AiMark} from './AiButton'
 import {labelFor,singularFor} from '../lib/docTypes'
 import type {Batch} from '../context/ProcessorContext'
 
 /** Live view of an upload: AI reads each file, labels it, and the type counters go up. */
-export function SortingPanel({batch,onClose,onMore}:{batch:Batch;onClose:()=>void;onMore:()=>void}){
+export function SortingPanel({batch,onClose,onMore,onStop}:{batch:Batch;onClose:()=>void;onMore:()=>void;onStop:()=>void}){
  const total=batch.files.length
  const finished=batch.files.filter(f=>f.status==='done'||f.status==='needs'||f.status==='failed')
+ const skipped=batch.files.filter(f=>f.status==='stopped').length
  const counts=new Map<string,number>()
  for(const f of finished){const key=f.status==='failed'?'failed':f.status==='needs'?'needs':f.kind||'question';counts.set(key,(counts.get(key)||0)+1)}
  const order=[...counts.keys()].sort((a,b)=>(a==='needs'||a==='failed'?1:0)-(b==='needs'||b==='failed'?1:0))
@@ -24,9 +25,10 @@ export function SortingPanel({batch,onClose,onMore}:{batch:Batch;onClose:()=>voi
   <div className="ui-sort__head">
    <span className="ui-ai-mark"><AiMark/></span>
    <div style={{flex:1,minWidth:0}}>
-    <strong>{batch.done?`All ${total} file${total===1?'':'s'} sorted`:`AI is sorting ${total} file${total===1?'':'s'}`}</strong>
-    <small>{batch.done?[ready&&`${ready} ready to approve`,needs&&`${needs} need${needs===1?'s':''} you`,failed&&`${failed} can't be read`].filter(Boolean).join(' · '):`${finished.length} of ${total} done`}</small>
+    <strong>{batch.stopped?`Stopped · ${finished.length} of ${total} sorted`:batch.done?`All ${total} file${total===1?'':'s'} sorted`:batch.stopping?'Stopping after this file…':`AI is sorting ${total} file${total===1?'':'s'}`}</strong>
+    <small>{batch.done?[ready&&`${ready} ready to approve`,needs&&`${needs} need${needs===1?'s':''} you`,failed&&`${failed} can't be read`,skipped&&`${skipped} not processed`].filter(Boolean).join(' · '):`${finished.length} of ${total} done`}</small>
    </div>
+   {!batch.done&&<button className="ui-btn ui-btn--white ui-btn--sm" disabled={batch.stopping} onClick={onStop}><Square size={13}/>{batch.stopping?'Stopping…':'Stop'}</button>}
    {batch.done&&<><button className="ui-btn ui-btn--white ui-btn--sm" onClick={onMore}><Upload size={14}/>Add more</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={onClose}><X size={15}/></button></>}
   </div>
   <div className="ui-progress"><i style={{width:`${Math.max(4,finished.length/total*100)}%`}}/></div>
@@ -38,7 +40,7 @@ export function SortingPanel({batch,onClose,onMore}:{batch:Batch;onClose:()=>voi
   <div className="ui-sort__list">{batch.files.map((f,i)=><div key={i} className={`ui-sort__row is-${f.status}`}>
    <span className="ui-sort__icon">{f.status==='reading'||f.status==='checking'?<Loader2 size={15} className="spin"/>:f.status==='done'?<Check size={15}/>:<FileText size={15}/>}</span>
    <div style={{minWidth:0}}><div className="ui-sort__name">{f.name}</div><small>{f.status==='queued'?'Waiting':f.status==='reading'?'Reading text…':f.status==='checking'?'Working out what it is…':f.detail}</small></div>
-   <span className={`ui-sort__tag${f.status==='done'?' done':f.status==='needs'||f.status==='failed'?' warn':''}`}>{f.status==='queued'?'Queued':f.status==='reading'||f.status==='checking'?'Reading':f.status==='failed'?"Can't read":f.status==='needs'?'Needs you':singularFor(f.kind||'question')}</span>
+   <span className={`ui-sort__tag${f.status==='done'?' done':f.status==='needs'||f.status==='failed'?' warn':''}`}>{f.status==='queued'?'Queued':f.status==='reading'||f.status==='checking'?'Reading':f.status==='stopped'?'Skipped':f.status==='failed'?"Can't read":f.status==='needs'?'Needs you':singularFor(f.kind||'question')}</span>
   </div>)}</div>
  </div>
 }

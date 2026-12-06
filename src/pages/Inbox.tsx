@@ -31,7 +31,7 @@ function useCountUp(target:number){
 export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
- const {upload,processing,stage,progress,failed,send,batch,clearBatch}=useProcessor()
+ const {upload,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
  const client=clients.find(c=>c.id===activeClientId)!
  const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
  const fileRef=useRef<HTMLInputElement>(null)
@@ -71,7 +71,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    <button className="ui-btn ui-btn--primary" onClick={()=>navigate('setup')}>Go to Client setup<ArrowRight size={16}/></button>
   </div>}
   <CloseAlert state={state} currency={client?.currency||'MYR'} navigate={navigate}/>
-  {batch?<SortingPanel batch={batch} onClose={clearBatch} onMore={()=>{clearBatch();fileRef.current?.click()}}/>:
+  {batch?<SortingPanel batch={batch} onStop={stop} onClose={clearBatch} onMore={()=>{clearBatch();fileRef.current?.click()}}/>:
   <div className={`ui-drop ui-rise ${drag?'drag':''}`} style={{animationDelay:'.06s'}} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}}>
    <div className="ui-drop__art" aria-hidden="true">
     <div style={{left:0,top:20,background:'#eef0f3'}}><span style={{width:'70%',background:'#c3c8d0'}}/><span style={{width:'90%',background:'#d5d9e0'}}/><span style={{width:'50%',background:'#d5d9e0'}}/><em style={{color:'#6b717c'}}>PDF</em></div>

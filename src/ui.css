@@ -491,3 +491,4 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-listview { grid-template-rows: auto auto 1fr auto; }
 .ui-listview { display: flex; flex-direction: column; }
 .ui-listview > .ui-listview__body { flex: 1; min-height: 0; }
+.ui-sort__row.is-stopped { opacity: .45; }
