@@ -47,14 +47,15 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const statement=['auto','bank-reconciliation'].includes(task)?parseStatement(String(ocrData?.extracted?.rawText||'')):null
   const account=statement?bankGlCode(reviewedChart,statement.bank):''
   if(statement&&account){
+   const day=(d:string)=>new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
    const rm=(c:number)=>`RM${(c/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
    const seen=new Set((state.bankRows||[]).filter((r:{account:string})=>r.account===account).map((r:{sourceId:string})=>r.sourceId))
    const repeat=statement.rows.filter(r=>seen.has(r.sourceId)).length
    const first=statement.rows[0].date,last=statement.rows[statement.rows.length-1].date
    const fields={party:statement.bank||reviewedChart.find(a=>a.code===account)?.name||'Bank statement',reference:statement.accountNo?`Statement ${statement.accountNo}`:`Statement ${first.slice(0,7)}`,date:last,amount:(statement.closing/100).toFixed(2),currency:statement.currency,bankAccount:account}
    const result=repeat===statement.rows.length?{message:'This statement is already imported. Nothing new to add.',extracted_fields:fields,confidence:1,warnings:[],missing_evidence:[],blocked:false,actions:[]}
-    :repeat>0?{message:`Bank statement ${first} to ${last}. ${repeat} of ${statement.rows.length} lines are already imported.\n1. Is this a duplicate or a corrected statement?`,extracted_fields:fields,confidence:1,warnings:[],missing_evidence:['Some lines already imported'],blocked:true,actions:[]}
-    :{message:`Bank statement ${first} to ${last}, ${statement.rows.length} lines. Opening ${rm(statement.opening)}, closing ${rm(statement.closing)}. Balances add up.`,extracted_fields:fields,confidence:1,warnings:statement.warnings,missing_evidence:[],blocked:false,
+    :repeat>0?{message:`Bank statement ${day(first)} to ${day(last)}. ${repeat} of ${statement.rows.length} lines are already imported.\n1. Is this a duplicate or a corrected statement?`,extracted_fields:fields,confidence:1,warnings:[],missing_evidence:['Some lines already imported'],blocked:true,actions:[]}
+    :{message:`Bank statement ${day(first)} to ${day(last)}, ${statement.rows.length} lines. Opening ${rm(statement.opening)}, closing ${rm(statement.closing)}. Balances add up.${statement.warnings.length?`\n${statement.warnings.length} line${statement.warnings.length===1?'':'s'} to check below.`:''}`,extracted_fields:fields,confidence:1,warnings:statement.warnings,missing_evidence:[],blocked:false,
       actions:[{type:'bank-import',payload:{account,currency:statement.currency,opening:statement.opening,closing:statement.closing,rows:statement.rows}}]}
    return res.json({task,result:{...result,actions:validateCaseActions(result.actions)},model_used:'code',confidence:1,status:'draft',external_posted:false})
   }

@@ -99,8 +99,8 @@ export function parseStatement(text){
   if(amount===0||!r.moved.some(m=>Math.abs(m)===Math.abs(amount)))return null // the line's own figure must match the balance change
   const n=perDay[r.date]=(perDay[r.date]||0)+1
   out.push({sourceId:`${r.date}:${n}:${amount}`,date:r.date,amount,reference:r.description.slice(0,140)})
-  if(/\bDR\b/.test(r.description)&&amount>0)warnings.push(`${r.date} "${r.description}" says DR but money came in.`)
-  if(/\bCR\b/.test(r.description)&&amount<0)warnings.push(`${r.date} "${r.description}" says CR but money went out.`)
+  if(/\bDR\b/.test(r.description)&&amount>0)warnings.push(`${r.date.slice(8)}/${r.date.slice(5,7)} ${r.description}: says DR but money came in`)
+  if(/\bCR\b/.test(r.description)&&amount<0)warnings.push(`${r.date.slice(8)}/${r.date.slice(5,7)} ${r.description}: says CR but money went out`)
   prev=r.balance
  }
  if(closing!==null&&closing!==prev)return null

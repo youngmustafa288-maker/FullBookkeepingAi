@@ -211,7 +211,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {said.map((line,i)=>/^\d+[.)]\s/.test(line)?null:<p key={i}>{line}</p>)}
      {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
     </div></div>}
-    {item.exception&&!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
+    {!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
     {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>

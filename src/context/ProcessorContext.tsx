@@ -103,7 +103,8 @@ function describe(result:Record<string,unknown>):Partial<BatchFile>{
  const party=String(doc?.party||fields.party||''),amount=String(doc?.amount||fields.amount||'')
  const needs=Boolean(result.blocked)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||!actions.length
  const rows=actions.find(a=>a.type==='bank-import')?.payload.rows
- const detail=kind==='bank-statement'&&Array.isArray(rows)?`${rows.length} lines`:[party,amount&&!isNaN(Number(amount))?`RM ${Number(amount).toLocaleString('en-MY',{minimumFractionDigits:2})}`:''].filter(Boolean).join(' · ')
+ const warnings=Array.isArray(result.warnings)?result.warnings.length:0
+ const detail=kind==='bank-statement'&&Array.isArray(rows)?[`${rows.length} lines`,/add up/i.test(String(result.message||''))?'Balanced ✓':'',warnings?`${warnings} line${warnings===1?'':'s'} to check`:''].filter(Boolean).join(' · '):[party,amount&&!isNaN(Number(amount))?`RM ${Number(amount).toLocaleString('en-MY',{minimumFractionDigits:2})}`:''].filter(Boolean).join(' · ')
  return {status:needs?'needs':'done',kind,detail:needs?(String(result.message||'').split(/(?<=\.)\s/)[0].slice(0,90)||'Needs a quick check'):detail||'Sorted'}
 }
 export function useProcessor(){const v=useContext(Context);if(!v)throw Error('ProcessorProvider is required');return v}
