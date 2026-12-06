@@ -25,8 +25,9 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string})=>{
-  const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:history.current.slice(-20)})
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string},withHistory=true)=>{
+  // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
+  const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
   const result=response.result
   if(!result||typeof result.message!=='string')throw Error('The AI returned an incomplete answer. Nothing was saved.')
@@ -55,7 +56,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
      sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
      push({role:'user',content:`Uploaded ${file.name}.`})
      setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime})
+     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime},false)
      mark(i,describe(result))
     }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
    }
