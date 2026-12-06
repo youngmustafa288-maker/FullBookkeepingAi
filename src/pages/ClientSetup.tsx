@@ -36,7 +36,7 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
@@ -143,7 +143,7 @@ export function ClientSetup(){
     </div>
     <div className="ui-scroll"><table className="ui-table"><thead><tr><th>Code</th><th>Name</th>{draft.kind==='gl'&&<th>Type</th>}{draft.kind==='tax'&&<th>Rate</th>}</tr></thead>
      <tbody>{draftRows.slice(0,6).map((r,i)=><tr key={i}><td className="ui-mono">{r.code}</td><td>{r.name}</td>{draft.kind==='gl'&&<td>{glType(r.type,r.name)}</td>}{draft.kind==='tax'&&<td>{r.rate}</td>}</tr>)}</tbody></table></div>
-    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
+    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><button className="ui-btn ui-btn--white" disabled={!draftRows.length} onClick={()=>setViewingDraft(true)}>View all {draftRows.length}</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
    </div>}
   </div>}
  </div>
@@ -208,6 +208,10 @@ export function ClientSetup(){
 
    <input ref={fileRef} type="file" hidden accept=".csv,.xlsx,.txt" onChange={e=>{void load(e.target.files?.[0]);e.target.value=''}}/>
   </div>
+  {viewingDraft&&draft&&<ListViewer title={`${listKinds.find(k=>k.id===draft.kind)?.label} · not saved yet`}
+   columns={draft.kind==='gl'?['Code','Name','Type']:draft.kind==='tax'?['Code','Description','Rate']:['Code','Name']}
+   rows={draftRows.map((r):Record<string,string>=>draft.kind==='gl'?{Code:r.code,Name:r.name,Type:glType(r.type,r.name)}:draft.kind==='tax'?{Code:r.code,Description:r.name,Rate:r.rate}:{Code:r.code,Name:r.name})}
+   fileName={draft.file.replace(/\.[^.]+$/,'')} onClose={()=>setViewingDraft(false)}/>}
   {viewing&&viewingList&&<ListViewer title={listKinds.find(k=>k.id===viewing)?.label||'List'} columns={viewingList.columns} rows={viewingList.rows} fileName={`${(client?.name||'client').replace(/[^\w-]+/g,'-')}_${viewing}`} onClose={()=>setViewing(null)}/>}
  </div>
 }
