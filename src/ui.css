@@ -605,3 +605,18 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 @media (max-width: 900px) { .ui-authbg__col--1, .ui-authbg__col--2 { display: none; } .ui-authbg__col { opacity: .45; width: 150px; } .ui-authbg__col--0 { left: -40px; } .ui-authbg__col--3 { right: -40px; } }
 @media (max-width: 520px) { .ui-authbg__col { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ui-authbg *, .ui-authbg { animation: none !important; } }
+
+/* Bank recon: live matching */
+.ui-live { display: grid; gap: 14px; }
+.ui-live__list { display: grid; gap: 2px; max-height: 420px; overflow: auto; }
+.ui-live__row { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 8px 6px; border-radius: 10px; font-size: 13px; transition: background .25s, opacity .25s; }
+.ui-live__row.is-waiting { opacity: .45; }
+.ui-live__row.is-checking { background: var(--accent-soft); }
+.ui-live__icon { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; font-size: 12px; background: var(--canvas); color: var(--faint); }
+.ui-live__row.is-matched .ui-live__icon, .ui-live__row.is-paid .ui-live__icon { background: var(--ink); color: #fff; animation: ui-rise .25s both; }
+.ui-live__row.is-proposed .ui-live__icon { background: var(--accent); color: #fff; }
+.ui-live__row.is-none .ui-live__icon { background: var(--danger-soft); color: #b3321f; }
+.ui-live__desc { display: grid; min-width: 0; }
+.ui-live__desc b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-live__desc small { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-live__row .ui-mono.out { color: var(--muted); }
