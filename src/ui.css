@@ -337,3 +337,34 @@ button { font-family: inherit; }
 .ui-sort__tag.done { background: var(--accent-soft); color: var(--accent); }
 .ui-sort__tag.warn { background: #fdece8; color: #b3321f; }
 @media (prefers-reduced-motion: reduce) { .spin, .ui-sort__type { animation: none; } }
+
+/* Month-end, simple */
+.ui-close { padding: 22px 24px; display: grid; gap: 14px; }
+.ui-close strong { display: block; font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
+.ui-close small { color: var(--muted); font-size: 13px; }
+.ui-close.ready { background: var(--ink); color: #fff; }
+.ui-close.ready small { color: rgba(255,255,255,.65); }
+.ui-todo { display: grid; }
+.ui-todo__row { display: grid; grid-template-columns: 10px 1fr auto; gap: 12px; align-items: center; min-height: 44px; font-size: 14px; }
+.ui-todo__row + .ui-todo__row { border-top: 1px solid var(--line); }
+.ui-ai-mark--sm { width: 18px; height: 18px; border-radius: 6px; background: rgba(255,255,255,.18); }
+
+/* Client setup steps */
+.ui-step-card { padding: 0; overflow: hidden; }
+.ui-step-head { width: 100%; display: flex; align-items: center; gap: 14px; padding: 18px 22px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink); }
+.ui-step-head:hover { background: #fafbfc; }
+.ui-step-num { flex: none; width: 30px; height: 30px; border-radius: 999px; background: #f2f3f6; color: var(--muted); display: grid; place-items: center; font: 500 13px 'Geist Mono', monospace; }
+.ui-step-num.ok { background: var(--accent); color: #fff; }
+.ui-step-num.sm { width: 22px; height: 22px; }
+.ui-step-text { flex: 1; min-width: 0; display: grid; }
+.ui-step-text strong { font-size: 16px; font-weight: 500; }
+.ui-step-text small { color: var(--faint); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-step-chev { color: var(--faint); transition: transform .2s; }
+.ui-step-head[aria-expanded=true] .ui-step-chev { transform: rotate(180deg); }
+.ui-step-body { padding: 0 22px 22px 66px; display: grid; gap: 14px; animation: rise .25s both; }
+.ui-step-body .ui-link { justify-self: start; font-size: 13px; }
+.ui-listrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
+.ui-listrow + .ui-listrow { border-top: 1px solid var(--line); }
+.ui-listrow .ui-step-text strong { font-size: 14px; }
+.ui-listrow.optional { opacity: .8; }
+@media (max-width: 720px) { .ui-step-body { padding: 0 16px 18px; } }

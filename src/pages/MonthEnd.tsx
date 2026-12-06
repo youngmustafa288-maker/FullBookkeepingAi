@@ -9,7 +9,7 @@ import {MonthEndClosePanel} from '../components/MonthEndClosePanel'
 import {ReviewDrawer} from '../components/ReviewDrawer'
 import {AiMark} from '../components/AiButton'
 import {caseKind} from '../lib/docTypes'
-import {malaysiaToday,monthName,readSetting,rm,writeSetting} from '../lib/clientSettings'
+import {malaysiaToday,monthName,readSetting,rm} from '../lib/clientSettings'
 import type {Schedule} from '../bookkeeping/engine.mjs'
 import type {PageId,ReviewItem} from '../types'
 
@@ -22,6 +22,26 @@ const kinds:{id:Schedule['kind'];label:string;hint:string}[]=[
 const addMonths=(ym:string,n:number)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+n,1));return d.toISOString().slice(0,7)}
 const monthsBetween=(a:string,b:string)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)}
 const blankForm={name:'',kind:'prepayment' as Schedule['kind'],debit:'',credit:'',monthly:'',months:'12',startMonth:''}
+
+/** Month-end checks in plain words, with where to fix each one. */
+function plainCheck(id:string,label:string):{text:string;go?:string}{
+ const p=(x:string)=>id===x||id.startsWith(x+'-')
+ if(p('cutoff'))return {text:'This month is not over yet'}
+ if(p('sequence'))return {text:'Close the earlier months first'}
+ if(p('cases'))return {text:'Finish the items in the Inbox',go:'inbox'}
+ if(p('documents'))return {text:'Approve every document in the Inbox',go:'inbox'}
+ if(p('claims'))return {text:'Sort out goods and credit claims',go:'inbox'}
+ if(p('sources'))return {text:'Some documents have no journal yet',go:'inbox'}
+ if(p('unmatched-bank'))return {text:'Match the bank statement lines',go:'bank'}
+ if(p('bank-evidence'))return {text:"Upload this month's bank statement",go:'bank'}
+ if(p('bank')||p('cash'))return {text:'Check the bank against the books',go:'bank'}
+ if(p('opening'))return {text:'Add opening balances',go:'setup'}
+ if(p('ledger'))return {text:'Books do not balance yet (usually opening balances are missing)',go:'setup'}
+ if(p('adjustments'))return {text:'Check accruals, depreciation and other month-end entries',go:'here'}
+ if(/receivable|customer/i.test(label))return {text:'Link the trade debtors account',go:'setup'}
+ if(/payable|supplier/i.test(label))return {text:'Link the trade creditors account',go:'setup'}
+ return {text:label}
+}
 
 export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,approveReview,rejectReview,editReview,stageCase,activeClientId,clients}=useApp()
@@ -44,7 +64,6 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const due=schedules.map(s=>({s,n:monthsBetween(s.startMonth,month)})).filter(({s,n})=>n>=0&&n<s.months).map(({s,n})=>({s,n,ref:`SCH-${s.id.slice(0,8)}-${month}`})).filter(x=>!known.has(x.ref))
 
  const run=async(f:()=>Promise<unknown>)=>{setProblem('');try{await f()}catch(e){setProblem(e instanceof Error?e.message:'That did not work.')}}
- const setBasis=(v:string)=>run(()=>act('context',{slot:'profile',content:writeSetting(state.contexts.profile,'basis',v)}))
  const askAi=()=>run(()=>send(`Suggest the month-end adjustments for ${monthName(month)} (${basis} basis).`,'month-end',{period:month,period_end:asOf,basis}))
  const draft=()=>run(async()=>{
   for(const {s,n,ref} of due){
@@ -62,34 +81,40 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  })
  const nameOf=(code:string)=>accounts.find(a=>a.code===code)?.name||code
  const checks=readiness?.checks||[]
- const blocks=checks.filter(c=>c.status==='block').length,reviewsLeft=checks.filter(c=>c.status==='review').length
 
+ const todo=checks.filter(c=>c.status!=='pass').map(c=>({...c,...plainCheck(c.id,c.label)})).filter((c,i,all)=>all.findIndex(x=>x.text===c.text)===i)
+ const passed=checks.length-todo.length
  return <div className="ui-section">
   <div className="ui-head">
    <div><p className="ui-kicker">{client?.name} · {basis==='cash'?'Cash':'Accrual'} basis</p><h1 className="ui-h1">Month-end</h1></div>
-   <div className="ui-row">
-    <input className="ui-input" type="month" value={month} onChange={e=>e.target.value&&setMonth(e.target.value)} aria-label="Month"/>
-    <div className="ui-pills">{['accrual','cash'].map(v=><button key={v} className={basis===v?'active':''} disabled={busy} onClick={()=>setBasis(v)}>{v==='accrual'?'Accrual':'Cash'}</button>)}</div>
-   </div>
+   <input className="ui-input" type="month" value={month} onChange={e=>e.target.value&&setMonth(e.target.value)} aria-label="Month"/>
   </div>
 
-  <div className="ui-grid">
-   <div className={`ui-stat ${readiness?.ready?'ui-stat--dark':''}`}><span>{monthName(month)}</span><strong className="ui-stat__word">{readiness?.ready?'Ready to close':'Not ready'}</strong></div>
-   <div className="ui-stat"><span>Blocking checks</span><strong>{blocks}</strong></div>
-   <div className="ui-stat"><span>To review</span><strong>{reviewsLeft}</strong></div>
-   <div className="ui-stat ui-stat--accent"><span>Adjustments waiting</span><strong>{pending.length}</strong></div>
+  <div className={`ui-card ui-close${readiness?.ready?' ready':''}`}>
+   <div className="ui-spread">
+    <div><strong>{readiness?.ready?`${monthName(month)} is ready to close`:`${monthName(month)}: ${todo.length} thing${todo.length===1?'':'s'} left`}</strong>
+    <small>{readiness?.ready?'Everything is checked. Lock the month so nothing changes by mistake.':'Fix these, then lock the month.'}</small></div>
+    {readiness?.ready&&<button className="ui-btn ui-btn--primary" onClick={()=>setShowClose(true)}>Close month</button>}
+   </div>
+   <div className="ui-progress"><i style={{width:`${checks.length?Math.max(4,passed/checks.length*100):0}%`}}/></div>
+   {todo.length>0&&<div className="ui-todo">{todo.map(c=><div key={c.id} className="ui-todo__row">
+    <span className={`ui-dot${c.status==='block'?' ui-dot--danger':' ui-dot--accent'}`}/>
+    <span>{c.text}</span>
+    {c.go&&<button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>c.go==='here'?document.getElementById('me-entries')?.scrollIntoView({behavior:'smooth'}):navigate(c.go as PageId)}>Fix</button>}
+   </div>)}</div>}
   </div>
 
   {problem&&problem!==bookError&&<div className="ui-alert">{problem}</div>}
 
-  {basis==='accrual'?<div className="ui-card ui-recon-ai">
-   <span className="ui-ai-mark"><AiMark/></span>
-   <div><strong>{processing?`${stage||'Thinking'}…`:'Let AI check for accruals, prepayments and deferred income'}</strong><p>It reads this month's bills, receipts and last months, then proposes entries with a reversal on the 1st. You approve each one.</p></div>
-   <button className="ui-btn ui-btn--primary" disabled={processing} onClick={askAi}>Ask AI</button>
-  </div>:<div className="ui-alert ui-alert--info">Cash basis: income and costs are booked when money moves, so accruals are skipped. Depreciation schedules still run.</div>}
-
-  <div className="ui-spread"><h2 className="ui-h2">Adjustments to approve</h2>{due.length>0&&<button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={draft}>Draft {due.length} from schedules</button>}</div>
-  <div className="ui-card ui-filelist">
+  <div className="ui-card ui-form" id="me-entries">
+   <div className="ui-spread">
+    <div><h2 className="ui-h2">Month-end entries</h2><p className="ui-hint">{basis==='accrual'?'Costs and income that belong to this month but were not billed or paid in it.':'Cash basis: only depreciation and other recurring entries.'}</p></div>
+    <div className="ui-row">
+     {due.length>0&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={draft}>Add {due.length} recurring</button>}
+     {basis==='accrual'&&<button className="ui-btn ui-btn--primary ui-btn--sm" disabled={processing} onClick={askAi}><span className="ui-ai-mark ui-ai-mark--sm"><AiMark/></span>{processing?`${stage||'Thinking'}…`:'Ask AI to find them'}</button>}
+    </div>
+   </div>
+   <div className="ui-filelist">
    {pending.map(r=><div key={r.id} className="ui-file ui-file--adj">
     <div className="ui-file__icon">ADJ</div>
     <div className="ui-file__main"><strong>{r.party}</strong><small>{r.explanation||r.reference}</small></div>
@@ -97,7 +122,8 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
     <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setDrawer(r)}>Check</button>
     <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy} onClick={()=>approve(r)}>Approve</button>
    </div>)}
-   {!pending.length&&<div className="ui-empty">{due.length?`${due.length} schedule entr${due.length===1?'y is':'ies are'} due. Press "Draft" to add them.`:'Nothing waiting for this month.'}</div>}
+    {!pending.length&&<div className="ui-empty">{due.length?`${due.length} recurring entr${due.length===1?'y is':'ies are'} due. Press "Add ${due.length} recurring".`:'Nothing to approve.'}</div>}
+   </div>
   </div>
 
   {posted.length>0&&<><h2 className="ui-h2">Posted for {monthName(month)}</h2>
@@ -108,7 +134,7 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
    <span className="ui-tag ui-tag--dark">Posted</span><span/>
   </div>)}</div></>}
 
-  <div className="ui-spread"><h2 className="ui-h2">Schedules</h2>{!form&&<button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setForm({...blankForm,startMonth:month})}><Plus size={15}/>Add schedule</button>}</div>
+  <div className="ui-spread"><div><h2 className="ui-h2">Recurring entries</h2><p className="ui-hint">Set up once, added every month. For example insurance paid for a year, or depreciation.</p></div>{!form&&<button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setForm({...blankForm,startMonth:month})}><Plus size={15}/>Add</button>}</div>
   {form&&<div className="ui-card ui-form">
    <div className="ui-chips">{kinds.map(k=><button key={k.id} className={form.kind===k.id?'active':''} onClick={()=>setForm({...form,kind:k.id})}>{k.label}</button>)}</div>
    <p className="ui-hint">{kinds.find(k=>k.id===form.kind)?.hint}</p>
@@ -122,7 +148,7 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
    </div>
    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!form.name||!form.debit||!form.credit||!form.monthly} onClick={save}>Save schedule</button><button className="ui-btn ui-btn--ghost" onClick={()=>setForm(null)}>Cancel</button></div>
   </div>}
-  <div className="ui-card ui-filelist">
+  {schedules.length>0&&<div className="ui-card ui-filelist">
    {schedules.map(s=>{const n=Math.min(s.months,Math.max(0,monthsBetween(s.startMonth,month)+1));return <div key={s.id} className="ui-file">
     <div className="ui-file__icon">{s.kind==='depreciation'?'DEP':s.kind==='accrual'?'ACC':s.kind==='prepayment'?'PRE':'DEF'}</div>
     <div className="ui-file__main"><strong>{s.name}</strong><small>Dr {nameOf(s.debit)} · Cr {nameOf(s.credit)} · {n}/{s.months} months</small><div className="ui-progress"><i style={{width:`${n/s.months*100}%`}}/></div></div>
@@ -130,16 +156,9 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
     <span className="ui-tag">{addMonths(s.startMonth,s.months-1)}</span>
     <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Remove ${s.name}`} disabled={busy} onClick={()=>run(()=>act('schedule',{remove:s.id}))}><Trash2 size={15}/></button>
    </div>})}
-   {!schedules.length&&<div className="ui-empty">No schedules. Add insurance, rent paid in advance or depreciation once, and AI drafts the entry every month.</div>}
-  </div>
-
-  <div className="ui-spread"><h2 className="ui-h2">Close the month</h2><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowClose(v=>!v)}>{showClose?'Hide':'Show'} checks and lock</button></div>
-  {showClose&&<div className="ui-legacy"><MonthEndClosePanel currency={currency} companyId={activeClientId}/></div>}
-  {!showClose&&checks.length>0&&<div className="ui-card ui-filelist">{checks.filter(c=>c.status!=='pass').slice(0,5).map(c=><div key={c.id} className="ui-check-row"><span className={`ui-dot${c.status==='block'?' ui-dot--danger':' ui-dot--accent'}`}/><strong>{c.label}</strong><small>{c.detail}</small></div>)}
-   {checks.every(c=>c.status==='pass')&&<div className="ui-empty">All checks pass. Open "checks and lock" to close {monthName(month)}.</div>}
-   {checks.some(c=>c.status==='block')&&<button className="ui-btn ui-btn--soft ui-btn--sm ui-check-link" onClick={()=>navigate('inbox')}>Go to Inbox</button>}
   </div>}
 
+  {showClose&&<div className="ui-legacy"><div className="ui-spread"><h2 className="ui-h2">Lock {monthName(month)}</h2><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowClose(false)}>Hide</button></div><MonthEndClosePanel currency={currency} companyId={activeClientId}/></div>}
   {drawer&&<ReviewDrawer item={drawer} onClose={()=>setDrawer(null)} onApprove={async()=>{await approveReview(drawer.id);setDrawer(null)}} onReject={async(note?:string)=>{await rejectReview(drawer.id,note);setDrawer(null)}}/>}
  </div>
 }
