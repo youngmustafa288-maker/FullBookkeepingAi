@@ -35,11 +35,14 @@ button { font-family: inherit; }
 
 /* Shell */
 .ui-app { min-height: 100vh; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
-.ui-top { position: relative; z-index: 70; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.ui-top { position: relative; z-index: 70; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+.ui-top > .ui-brand { justify-self: start; }
+.ui-top > .ui-top__right { justify-self: end; }
+@media (max-width: 1100px) { .ui-top { grid-template-columns: auto 1fr; } .ui-top > .ui-nav { grid-row: 2; grid-column: 1 / -1; justify-self: center; } }
 .ui-brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; letter-spacing: -.03em; background: none; border: 0; cursor: pointer; color: var(--ink); padding: 0; }
 .ui-brand__mark { width: 26px; height: 26px; border-radius: 8px; background: var(--ink); display: grid; place-items: center; }
 .ui-brand__mark i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.ui-nav { margin: 0 auto; display: flex; flex-wrap: wrap; gap: 2px; background: rgba(11,12,14,.05); border-radius: 999px; padding: 4px; }
+.ui-nav { display: flex; flex-wrap: wrap; gap: 2px; background: rgba(11,12,14,.05); border-radius: 999px; padding: 4px; }
 .ui-nav button { position: relative; height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; transition: background .2s, color .2s; }
 .ui-nav button:hover { background: #fff; color: var(--ink); }
 .ui-nav button.active { background: #fff; color: var(--ink); font-weight: 500; box-shadow: 0 1px 3px rgba(11,12,14,.08); }
@@ -288,3 +291,23 @@ button { font-family: inherit; }
 .ui-auth .ui-btn { width: 100%; justify-content: center; }
 .ui-link { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 .ui-menu .ui-menu__add { color: var(--accent); font-weight: 500; }
+
+/* Bank lines */
+.ui-bankline { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 16px; padding: 14px 12px; align-items: center; }
+.ui-bankline + .ui-bankline { border-top: 1px solid var(--line); }
+.ui-bankline__main { display: grid; min-width: 0; }
+.ui-bankline__main strong { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-bankline__main small { color: var(--faint); font-size: 12px; }
+.ui-bankline__amt { font-size: 14px; text-align: right; }
+.ui-bankline__amt.out { color: var(--ink); }
+.ui-bankline__ai { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #f7f8fa; font-size: 13px; }
+.ui-bankline__ai > span:nth-child(2) { flex: 1; }
+.ui-bankline__ai .ui-hint { flex: 1; }
+.ui-howto { display: grid; gap: 10px; padding: 18px 20px; border-radius: 18px; background: var(--accent-soft); animation: rise .3s both; }
+.ui-howto strong { font-size: 14px; font-weight: 600; }
+.ui-howto ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.ui-howto ol li::marker { color: var(--accent); font-weight: 600; }
+.ui-btn.is-on { background: var(--accent-soft); color: var(--accent); }
+.ui-tile--list .ui-row { margin-top: 6px; gap: 4px; }
+.ui-tile--list .ui-row .ui-btn { margin-top: 0; }
+.ui-stat strong.ui-stat__word { font-family: 'Mona Sans', system-ui, sans-serif; letter-spacing: -.02em; }

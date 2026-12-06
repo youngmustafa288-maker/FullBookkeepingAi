@@ -74,7 +74,7 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
   </div>
 
   <div className="ui-grid">
-   <div className={`ui-stat ${readiness?.ready?'ui-stat--dark':''}`}><span>{monthName(month)}</span><strong>{readiness?.ready?'Ready to close':'Not ready'}</strong></div>
+   <div className={`ui-stat ${readiness?.ready?'ui-stat--dark':''}`}><span>{monthName(month)}</span><strong className="ui-stat__word">{readiness?.ready?'Ready to close':'Not ready'}</strong></div>
    <div className="ui-stat"><span>Blocking checks</span><strong>{blocks}</strong></div>
    <div className="ui-stat"><span>To review</span><strong>{reviewsLeft}</strong></div>
    <div className="ui-stat ui-stat--accent"><span>Adjustments waiting</span><strong>{pending.length}</strong></div>

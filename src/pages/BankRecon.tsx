@@ -4,6 +4,7 @@ import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {bankReconciliations,cashbook} from '../bookkeeping/reconciliation.mjs'
+import {candidates} from '../bookkeeping/engine.mjs'
 import {BankReviewPanel} from '../components/BankReviewPanel'
 import {AiMark} from '../components/AiButton'
 import {rm} from '../lib/clientSettings'
@@ -13,18 +14,23 @@ const statusText={balanced:'Balanced',difference:'Has a difference',incomplete:'
 
 export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
  const {activeClientId,clients}=useApp()
- const {state}=useBookkeeping()
- const {upload,processing,stage,progress}=useProcessor()
+ const {state,act,busy,error:bookError}=useBookkeeping()
+ const {upload,send,processing,stage,progress}=useProcessor()
  const client=clients.find(c=>c.id===activeClientId)
  const currency=client?.currency||'MYR'
  const fileRef=useRef<HTMLInputElement>(null)
- const [drag,setDrag]=useState(false),[showDetail,setShowDetail]=useState(true)
+ const [drag,setDrag]=useState(false),[showDetail,setShowDetail]=useState(false),[problem,setProblem]=useState('')
 
  const recs=useMemo(()=>bankReconciliations(state,'9999-12-31',currency).sort((a,b)=>b.endDate.localeCompare(a.endDate)),[state,currency])
  const latest=recs[0]
  const unmatchedBooks=useMemo(()=>latest?cashbook(state,latest.endDate,currency,latest.account).filter(d=>!d.matched).length:0,[state,latest,currency])
  const pct=latest&&latest.rowCount?Math.round(latest.matched/latest.rowCount*100):0
 
+ const matchedIds=new Set(state.matches.map(m=>m.bankId))
+ const open=state.bankRows.filter(r=>!matchedIds.has(r.id)).sort((a,b)=>a.date.localeCompare(b.date)).map(row=>({row,found:candidates(state,row)[0]}))
+ const matchedCount=state.bankRows.length-open.length
+ const match=async(bankId:string,documentId:string)=>{setProblem('');try{await act('bank-match',{bankId,documentId,reviewNote:'AI suggested: same account, amount and date range.'})}catch(e){setProblem(e instanceof Error?e.message:'Could not match.')}}
+ const askAi=(row:{date:string;amount:number;reference:string;account:string;currency:string})=>{setProblem('');void send(`This bank line has no matching receipt or payment: ${row.date}, ${row.reference||'no description'}, ${row.amount<0?'money out':'money in'} ${rm(Math.abs(row.amount),row.currency)} on ${row.account}. What is it likely to be (bank charge, transfer, missing receipt)? Suggest the entry.`,'bank-reconciliation').catch(e=>setProblem(e instanceof Error?e.message:'AI could not answer.'))}
  const drop=(files:FileList|null)=>{if(files?.length)void upload(files,'bank-reconciliation')}
 
  return <div className="ui-section">
@@ -71,7 +77,22 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
   {processing&&<div className="ui-card ui-recon-ai"><span className="ui-ai-mark"><AiMark/></span><div><strong>{stage||'Reading statement'}</strong><div className="ui-progress"><i style={{width:`${Math.max(progress,6)}%`}}/></div></div></div>}
   <input ref={fileRef} type="file" hidden multiple accept={acceptedFiles} onChange={e=>{drop(e.target.files);e.target.value=''}}/>
 
-  <div className="ui-spread"><h2 className="ui-h2">Match lines</h2><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowDetail(v=>!v)}>{showDetail?'Hide':'Show'} matching table</button></div>
-  {showDetail&&<div className="ui-legacy"><BankReviewPanel currency={currency}/></div>}
+  {state.bankRows.length>0&&<>
+   <div className="ui-spread"><div><h2 className="ui-h2">Lines to check</h2><p className="ui-hint">Each line on the statement should match a receipt or payment in the Inbox. AI suggests the match. You confirm.</p></div></div>
+   {problem&&problem!==bookError&&<div className="ui-alert">{problem}</div>}
+   <div className="ui-card ui-filelist">
+    {open.map(({row,found})=><div key={row.id} className="ui-bankline">
+     <div className="ui-bankline__main"><strong>{row.reference||'No description'}</strong><small>{row.date} · {row.account}</small></div>
+     <span className={`ui-mono ui-bankline__amt${row.amount<0?' out':''}`}>{row.amount<0?'−':'+'}{rm(Math.abs(row.amount),row.currency)}</span>
+     <div className="ui-bankline__ai">
+      {found?<><span className="ui-ai-mark"><AiMark/></span><span>Matches <b>{found.party}</b> {found.reference}</span><button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy} onClick={()=>match(row.id,found.id)}>Confirm</button></>
+      :<><span className="ui-hint">No receipt or payment found.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={processing} onClick={()=>askAi(row)}>Ask AI</button><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>navigate?.('inbox')}>Upload receipt</button></>}
+     </div>
+    </div>)}
+    {!open.length&&<div className="ui-empty">Every statement line is matched.</div>}
+   </div>
+   <div className="ui-spread"><span className="ui-hint">{matchedCount} line{matchedCount===1?'':'s'} matched</span><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowDetail(v=>!v)}>{showDetail?'Hide':'Show'} full table (for accountants)</button></div>
+   {showDetail&&<div className="ui-legacy"><BankReviewPanel currency={currency}/></div>}
+  </>}
  </div>
 }

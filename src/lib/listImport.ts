@@ -6,7 +6,7 @@ export const listKinds:{id:ListKind;label:string;how:string}[]=[
  {id:'gl',label:'Chart of accounts',how:'GL codes with name and type'},
  {id:'suppliers',label:'Supplier list',how:'Creditor codes and names'},
  {id:'customers',label:'Customer list',how:'Debtor codes and names'},
- {id:'tax',label:'Tax codes',how:'SST or GST codes and rates'},
+ {id:'tax',label:'Tax codes',how:'Optional · SST codes and rates'},
 ]
 
 const cell=(v:unknown):string=>{

@@ -7,6 +7,7 @@ import {OpeningBalances} from '../components/OpeningBalances'
 import {AiMark} from '../components/AiButton'
 import {readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
 import {partyList} from '../lib/exporters'
+import {exportGuides} from '../lib/exportGuides'
 import {glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
 
 type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
@@ -33,7 +34,7 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>('gl')
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
@@ -106,12 +107,20 @@ export function ClientSetup(){
 
   <div className="ui-card ui-form">
    <h2 className="ui-h2"><b>2</b>Lists from {software?softwareName(software):'the accounting software'}</h2>
-   <p className="ui-hint">Export each list as Excel or CSV from {software?softwareName(software):'the software'}, tick it off, then upload it here. AI only uses codes from these lists.</p>
+   <p className="ui-hint">Download these lists from {software?softwareName(software):'the accounting software'} as Excel or CSV and upload them here. AI only uses codes from these lists. Press How? for the steps.</p>
    <div className="ui-tiles">{listKinds.map(k=><div key={k.id} className={`ui-tile ui-tile--list${counts[k.id]?' on':''}`}>
     <button className="ui-tile__tick" aria-label={`Exported ${k.label}`} onClick={()=>tick(k.id)}>{(done[k.id]||counts[k.id]>0)&&<Check size={12}/>}</button>
     <strong>{k.label}</strong><small>{counts[k.id]?`${counts[k.id]} loaded`:k.how}</small>
-    <button className="ui-btn ui-btn--white ui-btn--sm" disabled={busy} onClick={()=>pickFile(k.id)}><Upload size={14}/>{counts[k.id]?'Replace':'Upload'}</button>
+    <div className="ui-row"><button className="ui-btn ui-btn--white ui-btn--sm" disabled={busy} onClick={()=>pickFile(k.id)}><Upload size={14}/>{counts[k.id]?'Replace':'Upload'}</button>
+    <button className={`ui-btn ui-btn--ghost ui-btn--sm${howTo===k.id?' is-on':''}`} onClick={()=>setHowTo(howTo===k.id?null:k.id)}>How?</button></div>
    </div>)}</div>
+   {howTo&&<div className="ui-howto">
+    <strong>How to get the {listKinds.find(k=>k.id===howTo)?.label.toLowerCase()} from {software?softwareName(software):'your accounting system'}</strong>
+    {!software&&<p className="ui-hint">Pick the accounting software in step 1 to see exact steps.</p>}
+    <ol>{(exportGuides[software||'generic-journal']?.steps[howTo]||exportGuides['generic-journal'].steps[howTo]||[]).map(step=><li key={step}>{step}</li>)}</ol>
+    {exportGuides[software]?.tip&&<p className="ui-hint">{exportGuides[software].tip}</p>}
+    <div className="ui-row"><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>pickFile(howTo)}><Upload size={14}/>Upload the file</button><span className="ui-hint">Menu names can differ a little between versions.</span></div>
+   </div>}
    <input ref={fileRef} type="file" hidden accept=".csv,.xlsx,.txt" onChange={e=>{void load(e.target.files?.[0]);e.target.value=''}}/>
    {draft&&<div className="ui-preview-list">
     <div className="ui-spread"><strong>{draft.file} · {listKinds.find(k=>k.id===draft.kind)?.label}</strong><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></div>
