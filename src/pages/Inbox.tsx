@@ -32,7 +32,7 @@ function useCountUp(target:number){
 }
 
 export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
- const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
+ const {reviews,recordDetails,approveReview,rejectReview,editReview,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
  const {upload,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
  const client=clients.find(c=>c.id===activeClientId)!
@@ -121,7 +121,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    :shown.length?shown.map((r,i)=><InboxRow key={r.id} item={r} index={i} open={open===r.id} done={tab==='done'} exported={exported.has(r.id)}
      onToggle={()=>setOpen(o=>o===r.id?'':r.id)}
      onReview={()=>setDrawer(r)}
-     onApprove={async()=>{setProblem('');try{await approveReview(r.id)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
+     onApprove={async()=>{setProblem('');try{if(r.actions?.some(a=>a.type==='journal'))await editReview(r.id,r.fields,true);await approveReview(r.id)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
      onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}})}
      onSaveRule={async rule=>{setProblem('');try{const rules=readRules(state.contexts.policies);if(!rules.includes(rule))await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])})}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.')}}}
@@ -134,10 +134,9 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 }
 
 function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<void>;busy:boolean;chart:string;rules:string[]}){
- const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[rejecting,setRejecting]=useState(false),[reason,setReason]=useState(''),[big,setBig]=useState(false)
+ const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false)
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
- const hasJournal=Boolean(journal)
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
  // Accounts come straight from the proposed journals, so they always match what will be posted.
  const entryLines=(item.actions||[]).filter(a=>a.type==='journal').flatMap(a=>(a.payload.lines as {code?:string;debit?:string|null;credit?:string|null}[]|undefined)||[]).map(l=>{const dr=Number(l.debit||0),code=String(l.code||'');return{side:dr>0?'Debit':'Credit',code,name:accounts.get(code)?.name||'',amount:dr>0?dr:Number(l.credit||0)}}).filter(l=>l.code&&l.amount>0)
@@ -201,14 +200,10 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">
-      {item.exception?<button className="ui-btn ui-btn--sm" onClick={onReview}>Open full review</button>
-      :hasJournal?<button className="ui-btn ui-btn--dark" disabled={busy} onClick={onReview}>Check journal and approve</button>
-      :<button className="ui-btn ui-btn--dark" disabled={busy} onClick={()=>void onApprove()}>Approve</button>}
-      {!item.exception&&<button className="ui-btn ui-btn--sm" onClick={onReview}>Change</button>}
-      <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setRejecting(r=>!r)}>{rejecting?'Cancel':'Reject'}</button>
+      {!item.exception&&<button className="ui-btn ui-btn--dark" disabled={busy} onClick={()=>void onApprove()}>Approve</button>}
+      <button className="ui-btn ui-btn--sm" onClick={onReview}>Full review</button>
       {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
      </div>
-     {rejecting&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reason.trim())void onReject(reason.trim())}}><input autoFocus value={reason} onChange={e=>setReason(e.target.value)} placeholder="Why reject it? e.g. duplicate, not this client" aria-label="Reason for rejecting"/><button className="ui-send" type="submit" disabled={!reason.trim()} aria-label="Reject"><ArrowUp size={16}/></button></form>}
     </>}
    </div>
   </div>}
