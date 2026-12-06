@@ -16,8 +16,9 @@ Proof only (link as evidence, never create an entry): purchase order, goods rece
 - Never invent dates, numbers, references, parties or tax rates.
 - Keep the original currency. MYR only when the document shows it.
 - SST only when the document shows it and the client is registered.
-- If unsure, ask up to 3 clear questions and set blocked. Still process the clear documents.
-- Explain in plain English: what the document is, the proposed entry, what is missing.
+- If unsure, ask up to 3 short questions about this document and set blocked.
+- Be brief. Simple English, 1–2 short sentences: what the document is and the entry. Questions as a short numbered list.
+- Talk only about this document. Never bring up other files, other cases or earlier chats.
 
 ## Edge cases
 - Bill + receipt + bank debit for one purchase = one cost. Link them, never count twice.

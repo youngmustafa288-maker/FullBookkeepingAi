@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {ExternalLink,X} from 'lucide-react'
 import {evidenceUrl} from '../lib/evidence'
 import {originalName} from '../lib/docTypes'
@@ -10,7 +11,7 @@ export function DocViewer({evidence,title,page,onClose}:{evidence:string;title:s
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[onClose])
  const name=originalName(evidence),isPdf=/\.pdf$/i.test(name),isImage=/\.(jpe?g|png|webp)$/i.test(name)
  const src=url&&isPdf&&page?`${url}#page=${page}`:url||''
- return <div className="ui-overlay" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
+ return createPortal(<div className="ui-overlay" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
   <div className="ui-card ui-viewer" role="dialog" aria-label={title}>
    <div className="ui-spread"><div><strong>{title}</strong><small className="ui-hint" style={{display:'block'}}>{name}{page?` · page ${page}`:''}</small></div>
     <div className="ui-row">{url&&<a className="ui-btn ui-btn--ghost ui-btn--sm" href={src} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>Open</a>}<button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={onClose}><X size={16}/></button></div></div>
@@ -22,5 +23,5 @@ export function DocViewer({evidence,title,page,onClose}:{evidence:string;title:s
     :<div className="ui-empty">Preview not available. Use Open to download it.</div>}
    </div>
   </div>
- </div>
+ </div>,document.body)
 }

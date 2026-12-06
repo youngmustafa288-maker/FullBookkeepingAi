@@ -21,19 +21,24 @@ export const acceptedFiles='.pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt'
 export function mimeFor(file:File){const ext=file.name.toLowerCase().split('.').pop();return ({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'}[ext||'']||file.type||'application/octet-stream')}
 
 export function ProcessorProvider({children}:{children:ReactNode}){
- const {activeClientId,stageCase}=useApp()
+ const {activeClientId,stageCase,rejectReview}=useApp()
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string},withHistory=true)=>{
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string},withHistory=true,replaces='')=>{
   // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
   const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
   const result=response.result
   if(!result||typeof result.message!=='string')throw Error('The AI returned an incomplete answer. Nothing was saved.')
   push({role:'assistant',content:result.message})
-  const hasWork=(Array.isArray(result.actions)&&result.actions.length>0)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
-  if(hasWork)await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},source)
+  const hasActions=Array.isArray(result.actions)&&result.actions.length>0
+  const hasWork=hasActions||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
+  // Only a real document (or real proposed entries) becomes a review card. A chat reply with nothing to review stays in the chat.
+  if(hasWork&&(source?.evidence||hasActions)){
+   await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},source)
+   if(replaces)await rejectReview(replaces,'Replaced after your answer.').catch(()=>{})
+  }
   return result as Record<string,unknown>
  }
  const upload=async(input:FileList|File[],task='auto')=>{
@@ -66,7 +71,12 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   if(busy.current||!text.trim())return
   busy.current=true;setProcessing(true);setStage('Thinking')
   push({role:'user',content:text.trim()})
-  try{await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})}
+  try{
+   const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string}}|undefined)?.answering_case
+   // An answer to one card is about that file only: no other files or earlier chat go with it.
+   if(answering)await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||''}:undefined,false,answering.id)
+   else await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})
+  }
   catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'})}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }

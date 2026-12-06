@@ -1,9 +1,10 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowRight,ArrowUp,ExternalLink,Upload} from 'lucide-react'
+import {ArrowRight,ArrowUp,ExternalLink,Maximize2,Upload} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {ReviewDrawer} from '../components/ReviewDrawer'
+import {DocViewer} from '../components/DocViewer'
 import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
 import {routeFiles} from '../lib/setupFiles'
@@ -15,6 +16,8 @@ import {parseChart} from '../bookkeeping/ledger.mjs'
 import type {PageId,ReviewItem} from '../types'
 
 type Tab='needs'|'ready'|'failed'|'done'
+/** Drops markdown stars and extra blank lines from AI text. */
+const clean=(t='')=>t.replace(/\*\*/g,'').replace(/\n{3,}/g,'\n\n').trim()
 const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' '}${Number(amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
 
 function useCountUp(target:number){
@@ -120,7 +123,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={async()=>{setProblem('');try{await approveReview(r.id)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference}})}
+     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}})}
      onSaveRule={async rule=>{setProblem('');try{const rules=readRules(state.contexts.policies);if(!rules.includes(rule))await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])})}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.')}}}
      busy={busy||processing} chart={state.contexts.glCodes} rules={readRules(state.contexts.policies)}
     />)
@@ -131,7 +134,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 }
 
 function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<void>;busy:boolean;chart:string;rules:string[]}){
- const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[rejecting,setRejecting]=useState(false),[reason,setReason]=useState('')
+ const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[rejecting,setRejecting]=useState(false),[reason,setReason]=useState(''),[big,setBig]=useState(false)
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const hasJournal=Boolean(journal)
@@ -140,7 +143,10 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const debitAccount=firstDebit?accounts.get(String(firstDebit)):undefined
  const rule=item.party&&debitAccount&&debitAccount.type==='Expense'?`${item.party} is always ${debitAccount.code} ${debitAccount.name}`:''
  const status=done?(exported?'Exported':'Ready to export'):item.exception?'Needs you':'Ready to approve'
- const issue=item.exception?(item.warning||item.missing?.join(' ')||'AI has a question.'):done?status:(item.explanation||'').split(/(?<=\.)\s/)[0]
+ const firstLine=(t='')=>clean(t).split(/(?<=\.)\s|\n/)[0]
+ const issue=item.exception?(firstLine(item.missing?.[0]||item.warning)||'AI has a question.'):done?status:firstLine(item.explanation)
+ const kindOfFile=item.attachmentMimeType||(/\.pdf$/i.test(item.filename)?'application/pdf':/\.(jpe?g|png|webp)$/i.test(item.filename)?'image/':'')
+ const notes=[...(item.missing||[]),...(item.missing?.length?[]:(item.warning?[item.warning]:[]))].map(clean).filter(Boolean).slice(0,3)
  return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
   <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
    <span className="ui-icon-badge">{(item.party||'?')[0].toUpperCase()}</span>
@@ -153,27 +159,35 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
    <span className={`ui-dot ${item.exception&&!done?'ui-dot--accent ui-pulse':''}`} style={{marginLeft:8}} aria-label={status}/>
   </button>
   {open&&<div className="ui-item__body ui-rise">
-   <div className="ui-preview">
-    {url&&item.attachmentMimeType?.startsWith('image/')?<img src={url} alt={`Original ${item.filename}`}/>
-    :<div className="ui-paper"><div className="ui-paper__scan"/>
+   <div className="ui-preview ui-preview--doc">
+    {url&&kindOfFile.startsWith('image/')?<img src={url} alt={`Original ${item.filename}`}/>
+    :url&&kindOfFile==='application/pdf'?<iframe src={`${url}#toolbar=0&view=FitH`} title={`Original ${item.filename}`}/>
+    :<div className="ui-paper">
      <div style={{fontWeight:500,fontSize:12,color:'#0b0c0e'}}>{item.party}</div>
      <div>{item.reference}</div><div>{item.date}</div>
      <div style={{borderTop:'1px dashed #c3c8d0',margin:'8px 0'}}/>
      <div style={{display:'flex',justifyContent:'space-between',fontWeight:500,color:'#0b0c0e'}}><span>Total</span><span>{money(item.amount,item.currency)}</span></div>
-     {url&&<a href={url} target="_blank" rel="noreferrer" className="ui-small" style={{display:'inline-flex',alignItems:'center',gap:4,marginTop:8}}>Open original <ExternalLink size={12}/></a>}
+     {!item.evidence&&<div className="ui-small ui-muted" style={{marginTop:8}}>No file stored</div>}
+    </div>}
+    {url&&<div className="ui-preview__tools">
+     <button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setBig(true)}><Maximize2 size={13}/>Expand</button>
+     <a className="ui-btn ui-btn--white ui-btn--sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open</a>
     </div>}
    </div>
+   {big&&item.evidence&&<DocViewer evidence={item.evidence} title={item.filename} onClose={()=>setBig(false)}/>}
    <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:14}}>
     <div className="ui-row"><span className="ui-tag">{singularFor(item.kind)}</span>{item.confidence!==null&&<span className="ui-tag">{item.confidence}% sure</span>}<span className={`ui-tag ${item.exception&&!done?'ui-tag--accent':''}`}>{status}</span></div>
-    {item.explanation&&<div style={{display:'flex',gap:10,alignItems:'flex-start'}}><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span style={{fontSize:15,lineHeight:1.55,whiteSpace:'pre-wrap'}}>{item.explanation}</span></div>}
-    {item.exception&&item.warning&&<div className="ui-alert ui-alert--info">{item.warning}</div>}
     <dl className="ui-fields">
+     {item.party&&item.party!=='Bookkeeping case'&&<><dt>Party</dt><dd>{item.party}</dd></>}
      {item.reference&&<><dt>Reference</dt><dd>{item.reference}</dd></>}
      {item.date&&<><dt>Date</dt><dd>{item.date}</dd></>}
      {item.amount>0&&<><dt>Amount</dt><dd className="ui-mono">{money(item.amount,item.currency)}</dd></>}
      {debitAccount&&<><dt>GL code</dt><dd>{debitAccount.code} {debitAccount.name}</dd></>}
      <dt>File</dt><dd>{item.filename}</dd>
     </dl>
+    {item.explanation&&<div className="ui-ai-note"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span>{clean(item.explanation)}</span></div>}
+    {item.exception&&!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
+    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">
@@ -185,7 +199,6 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
       {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
      </div>
      {rejecting&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reason.trim())void onReject(reason.trim())}}><input autoFocus value={reason} onChange={e=>setReason(e.target.value)} placeholder="Why reject it? e.g. duplicate, not this client" aria-label="Reason for rejecting"/><button className="ui-send" type="submit" disabled={!reason.trim()} aria-label="Reject"><ArrowUp size={16}/></button></form>}
-     {item.exception&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     </>}
    </div>
   </div>}

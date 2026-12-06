@@ -23,7 +23,9 @@ export function AppProvider({children}:{children:ReactNode}){
    for(const [k,v]of Object.entries({...c.fields,...first}))if(['reference','party','date','dueDate','amount','currency','category','bankAccount','evidence','note','originalId'].includes(k))fields[k]=typeof v==='number'?v:String(v??'')
    return{id:c.id,proposalId:c.id,clientId:activeClientId,workflow:c.workflow==='reporting'?'purchase-expenses':c.workflow,reference:String(first.reference||c.fields.reference||'Review request'),party:String(first.party||c.fields.party||c.fields.vendor||'Bookkeeping case'),amount:Number(first.amount||c.fields.amount||0),currency:String(first.currency||c.fields.currency||'MYR'),date:String(first.date||c.fields.date||c.queuedAt.slice(0,10)),confidence:c.confidence,queuedAt:c.queuedAt,warning:[...c.warnings,...c.missing,...(c.proposalIssues||[])].join(' '),exception:c.blocked,readOnly:c.status!=='pending',filename:c.filename,evidence:c.evidence,attachmentMimeType:c.mimeType||sourceMime(c.evidence),fields,actions:c.actions,explanation:c.message,missing:c.missing,reviewed:c.reviewed,reviewNote:c.reviewNote||''}
   }
-  const reviews=[...state.cases.filter(c=>c.status==='pending').map(caseReview),...state.documents.filter(d=>d.status==='pending').map(docReview)]
+  // A case with no file and no proposed entries is only chat, not something to review.
+  const reviewable=(c:ReviewCase)=>Boolean(c.evidence||c.actions.length)
+  const reviews=[...state.cases.filter(c=>c.status==='pending'&&reviewable(c)).map(caseReview),...state.documents.filter(d=>d.status==='pending').map(docReview)]
   const recordDetails=[...state.cases.map(caseReview),...state.documents.map(docReview)]
   const records:LedgerRecord[]=state.documents.filter(d=>d.status!=='rejected').map(d=>{
    const open=openAmount(state,d.id),invoice=['sales-invoice','purchase-invoice','employee-claim'].includes(d.kind),payment=['customer-receipt','supplier-payment','employee-reimbursement'].includes(d.kind)
