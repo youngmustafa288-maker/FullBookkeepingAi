@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {Check,ChevronDown,Maximize2,Plus,Trash2,Upload,X} from 'lucide-react'
+import {Check,ChevronDown,Maximize2,Plus,Trash2,Upload,UploadCloud,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {parseChart} from '../bookkeeping/ledger.mjs'
@@ -36,7 +36,7 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
@@ -117,11 +117,16 @@ export function ClientSetup(){
   <span className="ui-step-text"><strong>{title}{optional&&<em> optional</em>}</strong><small>{sub}</small></span>
   <span className="ui-row ui-check-item__actions">{children}</span>
  </div>
- const listItem=(k:typeof listKinds[number])=><div key={k.id}>
+ const dropOn=(kind:ListKind)=>({
+  onDragOver:(e:React.DragEvent)=>{if(!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();e.dataTransfer.dropEffect='copy';if(dropTarget!==kind)setDropTarget(kind)},
+  onDragLeave:(e:React.DragEvent)=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropTarget(t=>t===kind?null:t)},
+  onDrop:(e:React.DragEvent)=>{e.preventDefault();setDropTarget(null);const f=e.dataTransfer.files?.[0];if(f)void load(f,kind)},
+ })
+ const listItem=(k:typeof listKinds[number])=><div key={k.id} className={`ui-dropzone${dropTarget===k.id?' over':''}`} data-drop-label={`Drop ${k.label.toLowerCase()} here`} {...dropOn(k.id)}>
   <Row id={k.id} done={counts[k.id]>0} optional={k.id==='tax'} title={k.label} sub={counts[k.id]?`${counts[k.id]} loaded`:`Not uploaded yet · ${k.how.replace('Optional · ','')}`}>
    {counts[k.id]>0&&<button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setViewing(k.id)}>View</button>}
    <button className={`ui-btn ui-btn--ghost ui-btn--sm${howTo===k.id?' is-on':''}`} onClick={()=>setHowTo(howTo===k.id?null:k.id)}>How?</button>
-   <button className={`ui-btn ${counts[k.id]?'ui-btn--white':'ui-btn--dark'} ui-btn--sm`} disabled={busy} onClick={()=>pickFile(k.id)}><Upload size={14}/>{counts[k.id]?'Replace':'Upload'}</button>
+   <button className={`ui-dropbtn${counts[k.id]?' done':''}`} disabled={busy} onClick={()=>pickFile(k.id)} title="Drag a file here or click to browse"><UploadCloud size={15}/><span>{counts[k.id]?'Replace':'Drop file'}<small>or browse</small></span></button>
   </Row>
   {howTo===k.id&&<div className="ui-check-item__body">
    <div className="ui-howto">
@@ -157,7 +162,7 @@ export function ClientSetup(){
   {saved&&<div className="ui-alert ui-alert--info">{saved}</div>}
 
   <div className="ui-card ui-checklist-card">
-   <p className="ui-hint">Tick these off once per client. AI reads all of it before it touches a document.</p>
+   <p className="ui-hint">Tick these off once per client. Drag each file from your computer onto its row. AI reads all of it before it touches a document.</p>
 
    <Row id="company" done={steps[0].ok} title="Company and software" sub={steps[0].ok?`${company.company} · ${softwareName(software)} · SST ${company.sst_registered==='yes'?'registered':'not registered'}`:'Name, accounting software and SST'}>
     <button className={`ui-btn ${steps[0].ok?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('company')}>{open==='company'?'Close':steps[0].ok?'Edit':'Fill in'}</button>

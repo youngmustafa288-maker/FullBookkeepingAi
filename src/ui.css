@@ -463,3 +463,15 @@ button { font-family: inherit; }
 .ui-setup-first strong { font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
 .ui-setup-first small { color: rgba(255,255,255,.7); font-size: 13px; }
 .ui-setup-first .ui-ai-mark { background: var(--accent); }
+
+/* Client setup: each list row is a drop zone */
+.ui-dropzone { position: relative; border-radius: 16px; transition: background .15s; }
+body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-offset: -2px; background: #fafbff; }
+.ui-dropzone.over { outline: 2px dashed var(--accent) !important; background: var(--accent-soft) !important; }
+.ui-dropzone.over::after { content: attr(data-drop-label); position: absolute; inset: 0; display: grid; place-items: center; font: 500 15px 'Mona Sans', system-ui, sans-serif; color: var(--accent); background: rgba(238,240,255,.9); border-radius: 16px; pointer-events: none; }
+.ui-dropbtn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1.5px dashed #9aa5f5; background: var(--accent-soft); color: var(--accent); font: 500 13px 'Mona Sans', system-ui, sans-serif; cursor: pointer; transition: background .15s, border-color .15s; }
+.ui-dropbtn span { display: grid; line-height: 1.15; text-align: left; }
+.ui-dropbtn small { font-size: 11px; font-weight: 400; color: #6b74d8; }
+.ui-dropbtn:hover { background: #e3e7ff; border-color: var(--accent); }
+.ui-dropbtn.done { border-color: var(--line); background: #fff; color: var(--muted); }
+.ui-dropbtn.done small { color: var(--faint); }
