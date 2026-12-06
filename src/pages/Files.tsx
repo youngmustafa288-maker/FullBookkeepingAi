@@ -131,13 +131,13 @@ export function Files(){
   {viewing&&<DocViewer evidence={viewing.evidence} title={viewing.original} onClose={()=>setViewing(null)}/>}
 
   {view==='uploads'?<div className="ui-card ui-filelist">
-   {uploads.filter(e=>!search||`${e.original} ${e.name} ${e.party} ${e.reference}`.toLowerCase().includes(search)).map(e=><div key={e.evidence} className="ui-file">
+   {uploads.filter(e=>!search||`${e.original} ${e.name} ${e.party} ${e.reference}`.toLowerCase().includes(search)).map(e=><div key={e.evidence} className="ui-file ui-file--open" role="button" tabIndex={0} title="View file" onClick={()=>setViewing(e)} onKeyDown={k=>{if(k.key==='Enter')setViewing(e)}}>
     <div className="ui-file__icon">{(e.original.split('.').pop()||'').slice(0,4).toUpperCase()||'FILE'}</div>
     <div className="ui-file__main"><strong>{e.original}</strong><small>Uploaded {when(e.uploaded)||'—'} · {labelFor(e.kind)} · {e.party}{e.status==='Rejected'&&e.note?` · ${e.note}`:''}</small></div>
     <span className="ui-mono ui-file__amt">{e.amount?rm(e.amount,e.currency):''}</span>
     <span className={`ui-tag${e.status==='Exported'?' ui-tag--dark':e.status==='In review'?' ui-tag--accent':''}`}>{e.status}</span>
-    <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`View ${e.original}`} onClick={()=>setViewing(e)}><Eye size={15}/></button>
-    <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Download ${e.original}`} onClick={()=>download(e)}><Download size={15}/></button>
+    <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`View ${e.original}`} onClick={k=>{k.stopPropagation();setViewing(e)}}><Eye size={15}/></button>
+    <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Download ${e.original}`} onClick={k=>{k.stopPropagation();void download(e)}}><Download size={15}/></button>
    </div>)}
    {!uploads.length&&<div className="ui-empty">No uploads yet. Drop documents in the Inbox.</div>}
   </div>
@@ -163,12 +163,13 @@ export function Files(){
    </div>}
 
    {(search||kind)&&<div className="ui-card ui-filelist">
-    {shown.map(e=><div key={e.id} className="ui-file">
+    {shown.map(e=><div key={e.id} className="ui-file ui-file--open" role="button" tabIndex={0} title="View file" onClick={()=>setViewing(e)} onKeyDown={k=>{if(k.key==='Enter')setViewing(e)}}>
      <div className="ui-file__icon">{(e.name.split('.').pop()||'').slice(0,4).toUpperCase()||'FILE'}</div>
      <div className="ui-file__main"><strong className="ui-mono">{e.name}</strong><small>{labelFor(e.kind)} · {e.party}{e.edited?' · edited':''}{e.original!==e.name?` · was ${e.original}`:''}</small></div>
      <span className="ui-mono ui-file__amt">{rm(e.amount,e.currency)}</span>
      <span className={`ui-tag${e.status==='Exported'?' ui-tag--dark':e.status==='In review'?' ui-tag--accent':''}`}>{e.status}</span>
-     <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Download ${e.name}`} onClick={()=>download(e)}><Download size={15}/></button>
+     <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`View ${e.name}`} onClick={k=>{k.stopPropagation();setViewing(e)}}><Eye size={15}/></button>
+     <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Download ${e.name}`} onClick={k=>{k.stopPropagation();void download(e)}}><Download size={15}/></button>
     </div>)}
     {!shown.length&&<div className="ui-empty">Nothing matches.</div>}
    </div>}
