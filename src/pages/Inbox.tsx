@@ -6,6 +6,7 @@ import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {ReviewDrawer} from '../components/ReviewDrawer'
 import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
+import {routeFiles} from '../lib/setupFiles'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
@@ -51,7 +52,8 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  useEffect(()=>{setKind('all')},[tab])
  useEffect(()=>{if(!needs.length&&ready.length&&tab==='needs')setTab('ready')},[needs.length,ready.length])
 
- const onFiles=(files:FileList|null)=>{if(files&&files.length)void upload(files);if(fileRef.current)fileRef.current.value=''}
+ const setupReady=Boolean(state.contexts.profile.trim()&&state.contexts.glCodes.trim())
+ const onFiles=(files:FileList|null)=>{if(files&&files.length)routeFiles(files,'inbox',p=>navigate(p),list=>void upload(list));if(fileRef.current)fileRef.current.value=''}
  const segments=[{n:readyToExport,c:'#0b0c0e',label:`${readyToExport} ready to export`},{n:ready.length,c:'#9aa0aa',label:`${ready.length} ready to approve`},{n:needs.length,c:'#1f2de6',label:`${needs.length} need you`},{n:failed.length,c:'#d9442f',label:`${failed.length} can't be read`}]
 
  return <>
@@ -63,6 +65,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    <button className="ui-btn ui-btn--primary ui-btn--lg" onClick={()=>navigate('export')}>Export to your accounting system<ArrowRight size={16}/></button>
   </div>
 
+  {!setupReady&&<div className="ui-setup-first ui-rise">
+   <span className="ui-ai-mark"><AiMark/></span>
+   <div><strong>Set up {client.name} first</strong><small>AI needs the company details and chart of accounts before it can read documents. It takes about 5 minutes.</small></div>
+   <button className="ui-btn ui-btn--primary" onClick={()=>navigate('setup')}>Go to Client setup<ArrowRight size={16}/></button>
+  </div>}
   <CloseAlert state={state} currency={client?.currency||'MYR'} navigate={navigate}/>
   {batch?<SortingPanel batch={batch} onClose={clearBatch} onMore={()=>{clearBatch();fileRef.current?.click()}}/>:
   <div className={`ui-drop ui-rise ${drag?'drag':''}`} style={{animationDelay:'.06s'}} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}}>

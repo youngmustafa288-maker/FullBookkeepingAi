@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Check,ChevronDown,Plus,Trash2,Upload,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
@@ -9,6 +9,7 @@ import {ListViewer} from '../components/ListViewer'
 import {readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
 import {partyList} from '../lib/exporters'
 import {exportGuides} from '../lib/exportGuides'
+import {setupKindFromName,takeSetupFiles} from '../lib/setupFiles'
 import {glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
 
 type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
@@ -61,7 +62,24 @@ export function ClientSetup(){
  },'Saved. AI will use this for every document.')
 
  const pickFile=(kind:ListKind)=>{uploadKind.current=kind;setHowTo(null);fileRef.current?.click()}
- const load=(file?:File)=>run(async()=>{if(!file)return;const grid=await readGrid(file);if(grid.length<2)throw Error('That file has no rows.');setDraft({kind:uploadKind.current,file:file.name,grid,cols:guessColumns(grid)})})
+ const load=(file?:File,kind?:ListKind)=>run(async()=>{if(!file)return;const grid=await readGrid(file);if(grid.length<2)throw Error(`${file.name} has no rows.`);const cols=guessColumns(grid)
+  const picked=kind||uploadKind.current
+  setDraft({kind:picked,file:file.name,grid,cols});setOpen(null);setHowTo(null)})
+ // Files dropped on this page (or routed here from the Inbox) are loaded one by one.
+ const [queue,setQueue]=useState<File[]>([]),reading=useRef(false)
+ useEffect(()=>{const take=()=>{const files=takeSetupFiles();if(files.length)setQueue(q=>[...q,...files])};take();window.addEventListener('bookai:setup-files',take);return()=>window.removeEventListener('bookai:setup-files',take)},[])
+ useEffect(()=>{
+  if(draft||!queue.length||reading.current)return
+  reading.current=true
+  const [file,...rest]=queue;setQueue(rest)
+  const guess=setupKindFromName(file.name)
+  if(guess==='opening'){reading.current=false;setOpen('opening');setSaved(`${file.name} looks like opening balances. Upload it in the Opening balances box below.`);return}
+  void readGrid(file).then(grid=>{
+   const head=(grid[guessColumns(grid).headerAt]||[]).join(' ').toLowerCase()
+   const kind:ListKind=guess||(/type|class|category/.test(head)?'gl':/rate|%/.test(head)?'tax':counts.gl===0?'gl':counts.suppliers===0?'suppliers':'customers')
+   return load(file,kind)
+  }).catch(e=>setProblem(e instanceof Error?e.message:'Could not read that file.')).finally(()=>{reading.current=false;setQueue(q=>[...q])})
+ },[queue,draft])
  const draftRows=draft?rowsFrom(draft.grid,draft.cols):[]
  const saveDraft=()=>run(async()=>{
   if(!draft||!draftRows.length)throw Error('No rows with both a code and a name.')
@@ -116,7 +134,7 @@ export function ClientSetup(){
   </div>}
   {draft?.kind===k.id&&<div className="ui-check-item__body">
    {draft&&<div className="ui-preview-list">
-    <div className="ui-spread"><strong>{draft.file} · {listKinds.find(k=>k.id===draft.kind)?.label}</strong><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></div>
+    <div className="ui-spread"><span className="ui-row"><strong>{draft.file}</strong><span className="ui-hint">is a</span><select className="ui-select ui-select--sm" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as ListKind})}>{listKinds.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select>{queue.length>0&&<span className="ui-hint">+{queue.length} more after this</span>}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Cancel" onClick={()=>setDraft(null)}><X size={15}/></button></div>
     <div className="ui-form__grid">
      {(['code','name',...(draft.kind==='gl'?['type']:draft.kind==='tax'?['rate']:[])] as const).map(c=><label key={c} className="ui-field">{c==='code'?'Code column':c==='name'?'Name column':c==='type'?'Type column':'Rate column'}
       <select className="ui-select" value={draft.cols[c as 'code']} onChange={e=>setDraft({...draft,cols:{...draft.cols,[c]:Number(e.target.value)}})}>

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {UploadCloud} from 'lucide-react'
 import {useProcessor} from '../context/ProcessorContext'
 import type {PageId} from '../types'
+import {routeFiles} from '../lib/setupFiles'
 
 /** Drop files anywhere in the app. Bank recon takes statements; every other page sends files to the Inbox. */
 export function GlobalDrop({page,setPage}:{page:PageId;setPage:(p:PageId)=>void}){
@@ -20,9 +21,9 @@ export function GlobalDrop({page,setPage}:{page:PageId;setPage:(p:PageId)=>void}
    e.preventDefault()
    const files=e.dataTransfer?.files;if(!files?.length)return
    const r=ref.current
-   if(r.processing)return
-   if(!r.toBank&&r.page!=='inbox')r.setPage('inbox')
-   void r.upload(files,r.toBank?'bank-reconciliation':'auto')
+   if(r.processing&&r.page!=='setup')return
+   if(r.toBank){void r.upload(files,'bank-reconciliation');return}
+   routeFiles(files,r.page,p=>r.setPage(p),list=>void r.upload(list,'auto'))
   }
   window.addEventListener('dragenter',enter);window.addEventListener('dragover',overFn);window.addEventListener('dragleave',leave);window.addEventListener('drop',drop)
   return()=>{window.removeEventListener('dragenter',enter);window.removeEventListener('dragover',overFn);window.removeEventListener('dragleave',leave);window.removeEventListener('drop',drop)}
@@ -31,8 +32,8 @@ export function GlobalDrop({page,setPage}:{page:PageId;setPage:(p:PageId)=>void}
  return <div className="ui-globaldrop" aria-live="polite">
   <div className="ui-globaldrop__box">
    <UploadCloud size={36}/>
-   <strong>{processing?'Wait for the current files to finish':toBank?'Drop bank statements':'Drop to upload'}</strong>
-   <small>{processing?'AI is still reading the last batch.':toBank?'AI reads every line and matches it.':'AI sorts them in the Inbox.'}</small>
+   <strong>{page==='setup'?'Drop your lists':processing?'Wait for the current files to finish':toBank?'Drop bank statements':'Drop to upload'}</strong>
+   <small>{page==='setup'?'Chart of accounts, suppliers, customers or tax codes. Excel or CSV.':processing?'AI is still reading the last batch.':toBank?'AI reads every line and matches it.':'AI sorts them in the Inbox. Account lists go to Client setup.'}</small>
   </div>
  </div>
 }
