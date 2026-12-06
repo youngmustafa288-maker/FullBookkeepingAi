@@ -145,7 +145,7 @@ export function ClientSetup(){
       <select className="ui-select" value={draft.cols[c as 'code']} onChange={e=>setDraft({...draft,cols:{...draft.cols,[c]:Number(e.target.value)}})}>
        {c!=='code'&&c!=='name'&&<option value={-1}>None</option>}{(draft.grid[draft.cols.headerAt]||[]).map((h,i)=><option key={i} value={i}>{h||`Column ${i+1}`}</option>)}
       </select></label>)}
-    </div>:<p className="ui-hint ui-cols-line">Using columns <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.code]||'1'}</b> for code and <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.name]||'2'}</b> for name{draft.kind==='gl'&&draft.cols.type>=0?<> and <b>{draft.grid[draft.cols.headerAt]?.[draft.cols.type]}</b> for type</>:null}. <button type="button" className="ui-link" onClick={()=>setShowCols(true)}>Wrong? Change columns</button></p>}
+    </div>:null}
     <div className="ui-scroll"><table className="ui-table"><thead><tr><th>Code</th><th>Name</th>{draft.kind==='gl'&&<th>Type</th>}{draft.kind==='tax'&&<th>Rate</th>}</tr></thead>
      <tbody>{draftRows.slice(0,6).map((r,i)=><tr key={i}><td className="ui-mono">{r.code}</td><td>{r.name}</td>{draft.kind==='gl'&&<td>{glType(r.type,r.name)}</td>}{draft.kind==='tax'&&<td>{r.rate}</td>}</tr>)}</tbody></table></div>
     <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!draftRows.length} onClick={saveDraft}>Save {draftRows.length} rows</button><span className="ui-hint">This replaces the current {listKinds.find(k=>k.id===draft.kind)?.label.toLowerCase()}.</span></div>
