@@ -45,7 +45,7 @@ Vite's local dev server alone does not run Vercel `/api` functions. Use the exis
 
 ## Local demonstration mode
 
-`VITE_BOOKKEEPING_MODE=local` is an explicit browser-only test mode with empty sample company workspaces; it does not replace cloud sign-in by default. Existing browser operational state is retained under the same per-client keys. Live AI/source extraction requires a real authenticated company; the app does not pretend an offline assistant succeeded. Browser-only state is not automatically transferred to Supabase.
+`VITE_BOOKKEEPING_MODE=local` turns on a browser-only test mode with sample companies, but only under `npm run dev`. Built and deployed sites always require sign-in. Existing browser operational state is retained under the same per-client keys. Live AI/source extraction requires a real authenticated company; the app does not pretend an offline assistant succeeded. Browser-only state is not automatically transferred to Supabase.
 
 ## Controls and boundaries
 

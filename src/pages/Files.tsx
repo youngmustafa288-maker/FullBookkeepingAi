@@ -66,7 +66,7 @@ export function Files(){
  async function download(e:Entry){
   setNote('')
   const url=await evidenceUrl(e.evidence,120)
-  if(!url){setNote('This file was not stored (demo mode or old record).');return}
+  if(!url){setNote('This file was not stored (old record).');return}
   window.open(url,'_blank','noopener')
  }
 

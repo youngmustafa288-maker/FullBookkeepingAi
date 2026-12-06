@@ -17,7 +17,7 @@ export function DocViewer({evidence,title,page,onClose}:{evidence:string;title:s
     <div className="ui-row">{url&&<a className="ui-btn ui-btn--ghost ui-btn--sm" href={src} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>Open</a>}<button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={onClose}><X size={16}/></button></div></div>
    <div className="ui-viewer__body">
     {url===undefined?<div className="ui-empty">Loading…</div>
-    :url===null?<div className="ui-empty">This file wasn't stored, so it can't be shown. It may be from demo mode or an older upload.</div>
+    :url===null?<div className="ui-empty">This file wasn't stored, so it can't be shown. It may be from an older upload.</div>
     :isImage?<img src={url} alt={title}/>
     :isPdf?<iframe src={src} title={title}/>
     :<div className="ui-empty">Preview not available. Use Open to download it.</div>}

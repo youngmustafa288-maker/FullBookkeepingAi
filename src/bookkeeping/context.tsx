@@ -3,7 +3,9 @@ import {applyAction,newState,type BookState} from './engine.mjs'
 import {supabase} from '../lib/supabase'
 import {clients as exampleClients} from '../data/mockData'
 import type {Client} from '../types'
-export const localMode=import.meta.env.VITE_BOOKKEEPING_MODE==='local' || (typeof window!=='undefined' && localStorage.getItem('bookai-mode')==='local')
+// Demo mode (no sign-in, data in this browser) only exists on a developer's machine. The live site always needs a login.
+if(typeof window!=='undefined'){try{localStorage.removeItem('bookai-mode')}catch{/* storage blocked */}}
+export const localMode=import.meta.env.DEV&&import.meta.env.VITE_BOOKKEEPING_MODE==='local'
 const key=(id:string)=>`bookai-v2:${id}`
 const localClientsKey='bookai-local-clients'
 const colors=['#1f2de6','#e8a33d','#0b0c0e','#d9442f','#2f9e6f','#7a5af8']
