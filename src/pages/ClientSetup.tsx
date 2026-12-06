@@ -81,19 +81,22 @@ export function ClientSetup(){
   }).catch(e=>setProblem(e instanceof Error?e.message:'Could not read that file.')).finally(()=>{reading.current=false;setQueue(q=>[...q])})
  },[queue,draft])
  const draftRows=draft?rowsFrom(draft.grid,draft.cols):[]
- const saveDraft=()=>run(async()=>{
-  if(!draft||!draftRows.length)throw Error('No rows with both a code and a name.')
-  if(draft.kind==='gl'){
-   let text=ctx.glCodes.trim()?ctx.glCodes:`# Chart of accounts\n\nSoftware: ${softwareName(software)}\nSource: ${draft.file}`
-   text=writeSection(text.split(/\r?\n/).filter(l=>!/^\s*\|/.test(l)).join('\n'),'Full list',glTable(draftRows))
+ type ListRow={code:string;name:string;type:string;rate:string}
+ /** Writes a list into the client's setup. Used by upload preview and by the editable list view. */
+ const saveList=async(kind:ListKind,rows:ListRow[],source:string)=>{
+  if(!rows.length)throw Error('No rows with both a code and a name.')
+  if(kind==='gl'){
+   let text=ctx.glCodes.trim()?ctx.glCodes:`# Chart of accounts\n\nSoftware: ${softwareName(software)}\nSource: ${source}`
+   text=writeSection(text.split(/\r?\n/).filter(l=>!/^\s*\|/.test(l)).join('\n'),'Full list',glTable(rows))
    const detected={...keys}
-   for(const k of keyAccounts)if(!detected[k.id]){const hit=draftRows.find(r=>k.re.test(r.name)&&glType(r.type,r.name)===k.type);if(hit)detected[k.id]=hit.code}
+   for(const k of keyAccounts)if(!detected[k.id]){const hit=rows.find(r=>k.re.test(r.name)&&glType(r.type,r.name)===k.type);if(hit)detected[k.id]=hit.code}
    setKeys(detected)
    await act('context',{slot:'glCodes',content:text})
-  }else if(draft.kind==='tax')await act('context',{slot:'policies',content:writeSection(ctx.policies,'Tax codes',taxTable(draftRows))})
-  else await act('context',{slot:'vendors',content:writeSection(ctx.vendors,draft.kind==='suppliers'?'Suppliers':'Customers',partyTable(draftRows))})
-  setDraft(null)
- },`Saved ${draftRows.length} rows.`)
+  }else if(kind==='tax')await act('context',{slot:'policies',content:writeSection(ctx.policies,'Tax codes',taxTable(rows))})
+  else await act('context',{slot:'vendors',content:writeSection(ctx.vendors,kind==='suppliers'?'Suppliers':'Customers',partyTable(rows))})
+ }
+ const saveDraft=()=>run(async()=>{if(!draft)return;await saveList(draft.kind,draftRows,draft.file);setDraft(null)},`Saved ${draftRows.length} rows.`)
+ const saveViewed=(kind:ListKind)=>(rows:Record<string,string>[])=>run(()=>saveList(kind,rows.map(r=>({code:r.Code,name:r.Name||r.Description||'',type:r.Type||'',rate:r.Rate||''})),'edited in BookAI'),'List saved.')
 
  const saveKeys=()=>run(async()=>{
   if(missingKeys.length)throw Error(`Pick: ${missingKeys.map(k=>k.label).join(', ')}.`)
@@ -124,7 +127,7 @@ export function ClientSetup(){
  })
  const listItem=(k:typeof listKinds[number])=><div key={k.id} className={`ui-dropzone${dropTarget===k.id?' over':''}`} data-drop-label={`Drop ${k.label.toLowerCase()} here`} {...dropOn(k.id)}>
   <Row id={k.id} done={counts[k.id]>0} optional={k.id==='tax'} title={k.label} sub={counts[k.id]?`${counts[k.id]} loaded`:`Not uploaded yet · ${k.how.replace('Optional · ','')}`}>
-   {counts[k.id]>0&&<button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setViewing(k.id)}>View</button>}
+   <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setViewing(k.id)}>{counts[k.id]>0?'View / edit':'Type in'}</button>
    <button className={`ui-btn ui-btn--ghost ui-btn--sm${howTo===k.id?' is-on':''}`} onClick={()=>setHowTo(howTo===k.id?null:k.id)}>How?</button>
    <button className={`ui-dropbtn${counts[k.id]?' done':''}`} disabled={busy} onClick={()=>pickFile(k.id)} title="Drag a file here or click to browse"><UploadCloud size={15}/><span>{counts[k.id]?'Replace':'Drop file'}<small>or browse</small></span></button>
   </Row>
@@ -217,6 +220,6 @@ export function ClientSetup(){
    columns={draft.kind==='gl'?['Code','Name','Type']:draft.kind==='tax'?['Code','Description','Rate']:['Code','Name']}
    rows={draftRows.map((r):Record<string,string>=>draft.kind==='gl'?{Code:r.code,Name:r.name,Type:glType(r.type,r.name)}:draft.kind==='tax'?{Code:r.code,Description:r.name,Rate:r.rate}:{Code:r.code,Name:r.name})}
    fileName={draft.file.replace(/\.[^.]+$/,'')} onClose={()=>setViewingDraft(false)}/>}
-  {viewing&&viewingList&&<ListViewer title={listKinds.find(k=>k.id===viewing)?.label||'List'} columns={viewingList.columns} rows={viewingList.rows} fileName={`${(client?.name||'client').replace(/[^\w-]+/g,'-')}_${viewing}`} onClose={()=>setViewing(null)}/>}
+  {viewing&&viewingList&&<ListViewer title={listKinds.find(k=>k.id===viewing)?.label||'List'} columns={viewingList.columns} rows={viewingList.rows} onSave={saveViewed(viewing)} choices={viewing==='gl'?{Type:['Asset','Liability','Equity','Revenue','Expense']}:undefined} fileName={`${(client?.name||'client').replace(/[^\w-]+/g,'-')}_${viewing}`} onClose={()=>setViewing(null)}/>}
  </div>
 }

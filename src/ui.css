@@ -476,3 +476,14 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-dropbtn.done { border-color: var(--line); background: #fff; color: var(--muted); }
 .ui-dropbtn.done small { color: var(--faint); }
 .ui-cols-line b { font-weight: 500; color: var(--ink); }
+.ui-sheet--edit td { padding: 2px 6px; }
+.ui-sheet--edit td:first-child { padding: 7px 12px; }
+.ui-sheet--edit input, .ui-sheet--edit select { width: 100%; height: 34px; border: 1px solid transparent; border-radius: 8px; background: transparent; padding: 0 8px; font: inherit; color: var(--ink); }
+.ui-sheet--edit td.ui-mono input { font-family: 'Geist Mono', monospace; }
+.ui-sheet--edit input:hover, .ui-sheet--edit select:hover { border-color: var(--line); background: #fff; }
+.ui-sheet--edit input:focus, .ui-sheet--edit select:focus { outline: none; border-color: var(--accent); background: #fff; }
+.ui-sheet__del { width: 40px; }
+.ui-sheet__del button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--faint); cursor: pointer; display: grid; place-items: center; }
+.ui-sheet__del button:hover { background: #fdece8; color: var(--danger); }
+.ui-listview { grid-template-rows: auto 1fr auto; }
+.ui-listview__foot { gap: 12px; flex-wrap: wrap; }
