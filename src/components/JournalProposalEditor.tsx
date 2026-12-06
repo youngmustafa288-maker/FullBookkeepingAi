@@ -3,10 +3,10 @@ import type {JournalCorrection} from '../context/AppContext'
 
 export interface AccountChoice {code:string;name:string;type:string}
 
+/** The accounts for one proposed entry: pick an account, put the amount on the debit or credit side. */
 export function JournalProposalEditor({draft,index,accounts,disabled,onChange}:{
  draft:JournalCorrection;index:number;accounts:AccountChoice[];disabled:boolean;onChange:(updated:JournalCorrection)=>void
 }){
- const change=(key:keyof Omit<JournalCorrection,'index'|'lines'>,value:string)=>onChange({...draft,[key]:value})
  const lineChange=(row:number,key:'code'|'debit'|'credit',value:string)=>onChange({...draft,lines:draft.lines.map((line,i)=>i===row?{...line,[key]:value}:line)})
  const totals=draft.lines.reduce((sum,line)=>({
   debit:sum.debit+(Number.isFinite(Number(line.debit))?Math.round(Number(line.debit)*100):0),
@@ -17,33 +17,22 @@ export function JournalProposalEditor({draft,index,accounts,disabled,onChange}:{
   return valid.test(line.debit)&&valid.test(line.credit)&&((Number(line.debit)>0)!==(Number(line.credit)>0))
  })
  const equal=validLines&&totals.debit===totals.credit&&totals.debit>0
- const availableCodes=accounts.length>0
- return <section className="drawer-section" aria-label={`Journal action ${index+1}`}>
-  <div className="section-heading"><h3>Journal {index+1} · GL coding</h3><span>Internal posting only</span></div>
-  <p className="form-hint">Check the source document and approved chart before confirming. Both sides must balance in minor units.</p>
-  <div className="field-list">
-   <label className="review-field"><span>Journal reference</span><input value={draft.reference} disabled={disabled} onChange={e=>change('reference',e.target.value)}/></label>
-   <label className="review-field"><span>Date</span><input type="date" value={draft.date} disabled={disabled} onChange={e=>change('date',e.target.value)}/></label>
-   <label className="review-field"><span>Currency</span><input value={draft.currency} maxLength={3} disabled={disabled} onChange={e=>change('currency',e.target.value.toUpperCase())}/></label>
-   <label className="review-field"><span>Accounting explanation</span><input value={draft.description} disabled={disabled} onChange={e=>change('description',e.target.value)}/></label>
+ const fmt=(n:number)=>(n/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})
+ return <div className="ui-je" aria-label={`Entry ${index+1}`}>
+  <div className="ui-je__head"><span>Account</span><span>Debit</span><span>Credit</span><span/></div>
+  {draft.lines.map((line,row)=><div key={row} className="ui-je__row">
+   <select className="ui-input" disabled={disabled||!accounts.length} aria-label={`Account line ${row+1}`} value={line.code} onChange={e=>lineChange(row,'code',e.target.value)}>
+    {!accounts.some(a=>a.code===line.code)&&<option value={line.code}>{line.code||'Choose an account'}{line.code?' (not in chart)':''}</option>}
+    {accounts.map(a=><option key={a.code} value={a.code}>{a.code} {a.name}</option>)}
+   </select>
+   <input className="ui-input ui-mono" inputMode="decimal" aria-label={`Debit line ${row+1}`} disabled={disabled} value={Number(line.debit)?line.debit:''} placeholder="0.00" onChange={e=>lineChange(row,'debit',e.target.value||'0')}/>
+   <input className="ui-input ui-mono" inputMode="decimal" aria-label={`Credit line ${row+1}`} disabled={disabled} value={Number(line.credit)?line.credit:''} placeholder="0.00" onChange={e=>lineChange(row,'credit',e.target.value||'0')}/>
+   <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" disabled={disabled||draft.lines.length<=2} onClick={()=>onChange({...draft,lines:draft.lines.filter((_,i)=>i!==row)})} aria-label={`Remove line ${row+1}`}><Trash2 size={14}/></button>
+  </div>)}
+  <div className="ui-je__foot">
+   <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={disabled||draft.lines.length>=100} onClick={()=>onChange({...draft,lines:[...draft.lines,{code:accounts[0]?.code||'',debit:'0',credit:'0'}]})}><Plus size={14}/>Add line</button>
+   <span className={`ui-tag ${equal?'':'ui-tag--danger'}`}>{equal?'Balanced':'Not balanced'} · {fmt(totals.debit)} / {fmt(totals.credit)}</span>
   </div>
-  <div className="review-field" style={{marginTop:10}}><label htmlFor={`journal-evidence-${index}`} style={{display:'block'}}>Evidence / reviewer source</label><input id={`journal-evidence-${index}`} style={{width:'100%'}} value={draft.evidence} disabled={disabled} onChange={e=>change('evidence',e.target.value)} /></div>
-  <div style={{marginTop:14,display:'grid',gap:9}}>
-   {draft.lines.map((line,row)=><div key={row} style={{border:'1px solid var(--line)',borderRadius:8,padding:9}}>
-    <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',marginBottom:7}}><strong style={{fontSize:11}}>GL line {row+1}</strong><button className="button button--ghost" type="button" disabled={disabled||draft.lines.length<=2} onClick={()=>onChange({...draft,lines:draft.lines.filter((_,i)=>i!==row)})} aria-label={`Remove journal line ${row+1}`}><Trash2 size={13}/></button></div>
-    <label className="review-field" style={{display:'block'}}><span>Account code</span>
-     <select style={{width:'100%'}} disabled={disabled||!availableCodes} aria-label={`GL code line ${row+1}`} value={line.code} onChange={e=>lineChange(row,'code',e.target.value)}>
-      {!accounts.some(a=>a.code===line.code)&&<option value={line.code}>{line.code||'Select an approved GL code'} (not active in saved chart)</option>}
-      {accounts.map(a=><option key={a.code} value={a.code}>{a.code} — {a.name} ({a.type})</option>)}
-     </select>
-    </label>
-    <div className="field-list"><label className="review-field"><span>Debit</span><input inputMode="decimal" aria-label={`Debit line ${row+1}`} disabled={disabled} value={line.debit} onChange={e=>lineChange(row,'debit',e.target.value)}/></label><label className="review-field"><span>Credit</span><input inputMode="decimal" aria-label={`Credit line ${row+1}`} disabled={disabled} value={line.credit} onChange={e=>lineChange(row,'credit',e.target.value)}/></label></div>
-   </div>)}
-  </div>
-  <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',marginTop:10}}>
-   <button type="button" className="button button--ghost" disabled={disabled||draft.lines.length>=100} onClick={()=>onChange({...draft,lines:[...draft.lines,{code:accounts[0]?.code||'',debit:'0',credit:'0'}]})}><Plus size={14}/>Add GL line</button>
-   <span style={{fontSize:10,color:equal?'var(--forest)':'var(--red)',textAlign:'right'}}>Debit {(totals.debit/100).toFixed(2)} · Credit {(totals.credit/100).toFixed(2)} {equal?'· Balanced':'· Not balanced'}</span>
-  </div>
-  {!availableCodes&&<p className="form-hint form-hint--danger">No active approved GL codes. Save a structured chart in Client Configuration before posting.</p>}
- </section>
+  {!accounts.length&&<div className="ui-alert">No chart of accounts saved. Add one in Client setup first.</div>}
+ </div>
 }
