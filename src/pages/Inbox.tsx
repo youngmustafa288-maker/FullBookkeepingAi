@@ -4,6 +4,7 @@ import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {ReviewDrawer} from '../components/ReviewDrawer'
+import {SortingPanel} from '../components/SortingPanel'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
@@ -28,7 +29,7 @@ function useCountUp(target:number){
 export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
- const {upload,processing,stage,progress,failed,send}=useProcessor()
+ const {upload,processing,stage,progress,failed,send,batch,clearBatch}=useProcessor()
  const client=clients.find(c=>c.id===activeClientId)!
  const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
  const fileRef=useRef<HTMLInputElement>(null)
@@ -61,6 +62,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    <button className="ui-btn ui-btn--primary ui-btn--lg" onClick={()=>navigate('export')}>Export to your accounting system<ArrowRight size={16}/></button>
   </div>
 
+  {batch?<SortingPanel batch={batch} onClose={clearBatch} onMore={()=>{clearBatch();fileRef.current?.click()}}/>:
   <div className={`ui-drop ui-rise ${drag?'drag':''}`} style={{animationDelay:'.06s'}} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);onFiles(e.dataTransfer.files)}}>
    <div className="ui-drop__art" aria-hidden="true">
     <div style={{left:0,top:20,background:'#eef0f3'}}><span style={{width:'70%',background:'#c3c8d0'}}/><span style={{width:'90%',background:'#d5d9e0'}}/><span style={{width:'50%',background:'#d5d9e0'}}/><em style={{color:'#6b717c'}}>PDF</em></div>
@@ -78,8 +80,8 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      <div className="ui-row"><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
     </>}
    </div>
-   <input ref={fileRef} type="file" multiple hidden accept={acceptedFiles} onChange={e=>onFiles(e.target.files)} aria-label="Upload documents"/>
-  </div>
+  </div>}
+  <input ref={fileRef} type="file" multiple hidden accept={acceptedFiles} onChange={e=>{onFiles(e.target.files);e.target.value=''}} aria-label="Upload documents"/>
 
   <div className="ui-rise" style={{animationDelay:'.1s',display:'flex',flexDirection:'column',gap:10}}>
    <div className="ui-bar" aria-hidden="true">{segments.filter(s=>s.n>0).map((s,i)=><i key={i} style={{flex:s.n,background:s.c,animationDelay:`${i*.15}s`}}/>)}{!segments.some(s=>s.n>0)&&<i style={{flex:1,background:'#d5d9e0'}}/>}</div>

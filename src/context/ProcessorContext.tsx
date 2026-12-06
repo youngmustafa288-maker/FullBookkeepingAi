@@ -6,11 +6,15 @@ import {workflowFromResult} from '../lib/docTypes'
 /** One upload + AI conversation shared by the Inbox, Bank recon, Month-end and the floating AI button. */
 export interface ChatMessage{role:'user'|'assistant';content:string}
 export interface FailedFile{name:string;reason:string;at:string}
+/** One file in the current upload batch, for the live sorting view. */
+export interface BatchFile{name:string;status:'queued'|'reading'|'checking'|'done'|'needs'|'failed';kind?:string;detail?:string}
+export interface Batch{id:number;files:BatchFile[];done:boolean}
 interface Value{
  messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
  upload:(files:FileList|File[],task?:string)=>Promise<void>
  send:(text:string,task?:string,extra?:unknown)=>Promise<void>
  clearFailed:()=>void
+ batch:Batch|null;clearBatch:()=>void
 }
 const Context=createContext<Value|null>(null)
 export const acceptedFiles='.pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt'
@@ -18,7 +22,7 @@ export function mimeFor(file:File){const ext=file.name.toLowerCase().split('.').
 
 export function ProcessorProvider({children}:{children:ReactNode}){
  const {activeClientId,stageCase}=useApp()
- const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState('')
+ const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
  const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string})=>{
@@ -29,27 +33,31 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   push({role:'assistant',content:result.message})
   const hasWork=(Array.isArray(result.actions)&&result.actions.length>0)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
   if(hasWork)await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},source)
+  return result as Record<string,unknown>
  }
  const upload=async(input:FileList|File[],task='auto')=>{
   if(busy.current)return
   const files=Array.from(input).slice(0,50)
   busy.current=true;setProcessing(true);setProgress(0)
+  const mark=(i:number,patch:Partial<BatchFile>)=>setBatch(b=>b&&{...b,files:b.files.map((f,j)=>j===i?{...f,...patch}:f)})
+  setBatch({id:Date.now(),done:false,files:files.map(f=>({name:f.name,status:'queued'}))})
   try{
    for(let i=0;i<files.length;i++){
-    const file=files[i],fail=(reason:string)=>setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))
+    const file=files[i],fail=(reason:string)=>{mark(i,{status:'failed',detail:reason});setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))}
     setProgress(Math.round(i/files.length*100))
     if(file.size>3_000_000){fail('File is over 3 MB. Split or compress it.');continue}
     if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, CSV, XLSX or text.');continue}
     try{
-     setStage(`Reading ${file.name}`)
+     setStage(`Reading ${file.name}`);mark(i,{status:'reading'})
      const mime=mimeFor(file),extracted=await runOCR(await fileToBase64(file),mime,activeClientId,file.name)
      sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
      push({role:'user',content:`Uploaded ${file.name}.`})
-     setStage(`Checking ${file.name}`)
-     await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime})
+     setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
+     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence},{filename:file.name,evidence:extracted.evidence,mimeType:mime})
+     mark(i,describe(result))
     }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
    }
-  }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100)}
+  }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100);setBatch(b=>b&&{...b,done:true})}
  }
  const send=async(text:string,task='auto',extra?:unknown)=>{
   if(busy.current||!text.trim())return
@@ -59,6 +67,18 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'})}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
- return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([])}}>{children}</Context.Provider>
+ return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null)}}>{children}</Context.Provider>
+}
+/** What the AI decided a file is, in a few words. */
+function describe(result:Record<string,unknown>):Partial<BatchFile>{
+ const actions=Array.isArray(result.actions)?result.actions as {type:string;payload:Record<string,unknown>}[]:[]
+ const doc=actions.find(a=>a.type==='document')?.payload
+ const fields=(result.extracted_fields||{}) as Record<string,unknown>
+ const kind=doc?String(doc.kind||'miscellaneous'):actions.some(a=>a.type==='bank-import')?'bank-statement':actions.some(a=>a.type==='journal'&&a.payload.kind==='adjustment')?'adjustment':'question'
+ const party=String(doc?.party||fields.party||''),amount=String(doc?.amount||fields.amount||'')
+ const needs=Boolean(result.blocked)||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||!actions.length
+ const rows=actions.find(a=>a.type==='bank-import')?.payload.rows
+ const detail=kind==='bank-statement'&&Array.isArray(rows)?`${rows.length} lines`:[party,amount&&!isNaN(Number(amount))?`RM ${Number(amount).toLocaleString('en-MY',{minimumFractionDigits:2})}`:''].filter(Boolean).join(' · ')
+ return {status:needs?'needs':'done',kind,detail:needs?(String(result.message||'').split(/(?<=\.)\s/)[0].slice(0,90)||'Needs a quick check'):detail||'Sorted'}
 }
 export function useProcessor(){const v=useContext(Context);if(!v)throw Error('ProcessorProvider is required');return v}
