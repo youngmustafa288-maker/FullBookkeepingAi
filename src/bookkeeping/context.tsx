@@ -32,14 +32,42 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
  useEffect(()=>{if(localMode)return;let active=true;const refresh=async()=>{try{const data=await request();if(active){setClients(data.clients);setStates(Object.fromEntries(Object.entries(data.states).map(([id,value])=>[id,{...newState(),...(value as BookState)}])));setActive(old=>old||data.clients[0]?.id||'');setError('');setReady(true)}}catch(e){if(active){setError(e instanceof Error?e.message:'Connection failed');setReady(true)}}};void refresh();let userId:string|null|undefined;void supabase.auth.getSession().then(({data})=>{userId=data.session?.user.id??null});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(event==='SIGNED_OUT'){userId=null;setClients([]);setStates({});setActive('');setReady(true);return}if(event!=='SIGNED_IN'||next===userId)return;userId=next;setReady(false);setClients([]);setStates({});setActive('');setTimeout(()=>void refresh(),0)});return()=>{active=false;subscription.unsubscribe()}},[])
  const state=states[activeClientId]||newState()
  const statesRef=useRef(states);statesRef.current=states
- const saving=useRef(false),pendingRequest=useRef<{signature:string;id:string}|null>(null)
+ const pendingRequest=useRef<{signature:string;id:string}|null>(null)
+ // Saves show on screen at once; the server confirms in the background, one action at a time, in order.
+ const base=useRef<Record<string,BookState>>({}),queued=useRef<Record<string,{id:string;type:string;payload:Record<string,unknown>}[]>>({}),chain=useRef<Promise<void>>(Promise.resolve())
+ const show=(client:string,value:BookState)=>{statesRef.current={...statesRef.current,[client]:value};setStates(statesRef.current)}
  const act=async(type:string,payload:Record<string,unknown>,requestId?:string,quiet=false)=>{
-  if(saving.current)throw Error('Wait for the current save to finish.');saving.current=true;setBusy(true);setError('');const signature=JSON.stringify({activeClientId,type,payload});if(!requestId){if(pendingRequest.current?.signature===signature)requestId=pendingRequest.current.id;else{requestId=crypto.randomUUID();pendingRequest.current={signature,id:requestId}}}
-  try {const action={id:requestId,type,payload};let updated:BookState
-   if(localMode){updated=applyAction(statesRef.current[activeClientId]||newState(),action,'Local bookkeeper');localStorage.setItem(key(activeClientId),JSON.stringify(updated))}
-   else {const response=await request({companyId:activeClientId,revision:(statesRef.current[activeClientId]||newState()).revision,action});updated=response.state}
-   statesRef.current={...statesRef.current,[activeClientId]:updated};setStates(statesRef.current);pendingRequest.current=null
-  }catch(e){const message=e instanceof Error?e.message:'Save failed';if(!quiet)setError(message);throw e}finally{saving.current=false;setBusy(false)}
+  const client=activeClientId
+  setError('');const signature=JSON.stringify({client,type,payload});if(!requestId){if(pendingRequest.current?.signature===signature)requestId=pendingRequest.current.id;else{requestId=crypto.randomUUID();pendingRequest.current={signature,id:requestId}}}
+  const action={id:requestId,type,payload}
+  const fail=(e:unknown)=>{const message=e instanceof Error?e.message:'Save failed';if(!quiet)setError(message);return e}
+  const before=statesRef.current[client]||newState()
+  if(localMode){
+   try{const updated=applyAction(before,action,'Local bookkeeper');localStorage.setItem(key(client),JSON.stringify(updated));show(client,updated);pendingRequest.current=null}catch(e){throw fail(e)}
+   return
+  }
+  // Same rules as the server, so most mistakes are caught here instantly.
+  let optimistic:BookState
+  try{optimistic=applyAction(before,action,'You')}catch(e){throw fail(e)}
+  const list=queued.current[client]||=[]
+  if(!list.length)base.current[client]=before
+  list.push(action);show(client,optimistic);setBusy(true)
+  const run=chain.current.then(async()=>{
+   const server=base.current[client]||before
+   const response=await request({companyId:client,revision:server.revision,action})
+   base.current[client]=response.state
+  })
+  chain.current=run.catch(()=>{})
+  try{await run;if(pendingRequest.current?.id===requestId)pendingRequest.current=null}
+  catch(e){throw fail(e)}
+  finally{
+   queued.current[client]=(queued.current[client]||[]).filter(x=>x!==action)
+   // Show the server's state plus anything still waiting. A failed action simply drops out.
+   let shown=base.current[client]||before
+   for(const next of queued.current[client])try{shown=applyAction(shown,next,'You')}catch{/* will fail on the server too */}
+   show(client,shown)
+   if(!Object.values(queued.current).some(q=>q.length))setBusy(false)
+  }
  }
  const createClient=async(input:NewClientInput)=>{
   const name=input.name.trim().replace(/\s+/g,' ')

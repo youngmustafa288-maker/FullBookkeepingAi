@@ -11,7 +11,7 @@ function workflowFor(kind:string,category=''):Exclude<WorkflowId,'reporting'>{
 }
 function sourceMime(evidence:string){return evidence.toLowerCase().endsWith('.pdf')?'application/pdf':/\.(jpg|jpeg)$/i.test(evidence)?'image/jpeg':/\.png$/i.test(evidence)?'image/png':undefined}
 export interface JournalCorrection{index:number;reference:string;date:string;currency:string;evidence:string;description:string;lines:{code:string;debit:string;credit:string}[]}
-interface Value{clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;records:LedgerRecord[];recordDetails:ReviewItem[];reviews:ReviewItem[];audit:AuditEvent[];vendorRules:VendorRule[];glCodes:GlCode[];approveReview:(id:string)=>Promise<void>;rejectReview:(id:string,note?:string)=>Promise<void>;editReview:(id:string,fields:Record<string,string|number>,reviewed?:boolean,journals?:JournalCorrection[],reviewNote?:string)=>Promise<void>;stageCase:(workflow:WorkflowId,result:Record<string,unknown>,source?:{evidence?:string;filename?:string;mimeType?:string;note?:string})=>Promise<void>;addVendorRule:(rule:Omit<VendorRule,'id'>)=>void;addGlCode:(code:Omit<GlCode,'id'>)=>void}
+interface Value{clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;records:LedgerRecord[];recordDetails:ReviewItem[];reviews:ReviewItem[];audit:AuditEvent[];vendorRules:VendorRule[];glCodes:GlCode[];approveReview:(id:string,signOff?:boolean)=>Promise<void>;rejectReview:(id:string,note?:string)=>Promise<void>;editReview:(id:string,fields:Record<string,string|number>,reviewed?:boolean,journals?:JournalCorrection[],reviewNote?:string)=>Promise<void>;stageCase:(workflow:WorkflowId,result:Record<string,unknown>,source?:{evidence?:string;filename?:string;mimeType?:string;note?:string})=>Promise<void>;addVendorRule:(rule:Omit<VendorRule,'id'>)=>void;addGlCode:(code:Omit<GlCode,'id'>)=>void}
 const Context=createContext<Value|null>(null)
 export function AppProvider({children}:{children:ReactNode}){
  const book=useBookkeeping(),{state,activeClientId}=book
@@ -35,7 +35,7 @@ export function AppProvider({children}:{children:ReactNode}){
   for(const c of state.cases.filter(c=>c.status==='pending')){const d=c.actions.find(a=>a.type==='document')?.payload;if(d)records.push({id:c.id,clientId:activeClientId,reference:String(d.reference||'Pending reference'),type:labels[String(d.kind)]||'Other Transaction',party:String(d.party||'Pending party'),date:String(d.date||c.queuedAt.slice(0,10)),currency:String(d.currency||'MYR'),amount:Number(d.amount||0),status:'Draft',postedBy:'AI proposal',confidence:c.confidence??undefined})}
   const audit:AuditEvent[]=state.audit.slice().reverse().map(a=>({id:a.id,clientId:activeClientId,timestamp:a.timestamp,actor:a.actor,actorType:a.type==='stage-case'?'AI workflow':'Human',action:['approve','approve-case'].includes(a.type)?'Approved':['reject','reject-case'].includes(a.type)?'Rejected':a.type==='stage-case'||a.type==='document'?'Submitted':a.type==='allocate'||a.type==='unallocate'?'Allocated':a.type==='bank-match'?'Matched':a.type==='journal'?'Posted':a.type==='close'?'Period Closed':a.type==='reopen'?'Period Reopened':'Edited',reference:state.documents.find(d=>d.id===a.reference)?.reference||state.cases.find(c=>c.id===a.reference)?.fields.reference?.toString()||a.reference||(a.type==='close'?String(a.payload.date||'Month end'):a.type==='reopen'?'Reopen last close':a.type),original:JSON.stringify(a.payload),final:JSON.stringify({action:a.type}),note:a.type==='approve-case'?'Approved operational records; external posting not connected.':a.type==='close'?`Locked through ${String(a.payload.date||'')} · ${String(a.payload.reason||'')}`:a.type==='reopen'?`Reopened · ${String(a.payload.reason||'')}`:a.type}))
   return {clients:book.clients,activeClientId,setActiveClientId:book.setActiveClientId,records,recordDetails,reviews,audit,vendorRules:[],glCodes:[],
-   approveReview:async id=>{await book.act(state.cases.some(c=>c.id===id)?'approve-case':'approve',state.cases.some(c=>c.id===id)?{caseId:id}:{documentId:id})},
+   approveReview:async(id,signOff)=>{await book.act(state.cases.some(c=>c.id===id)?'approve-case':'approve',state.cases.some(c=>c.id===id)?{caseId:id,...(signOff?{reviewed:true}:{})}:{documentId:id})},
    rejectReview:async(id,note)=>{await book.act(state.cases.some(c=>c.id===id)?'reject-case':'reject',{...(state.cases.some(c=>c.id===id)?{caseId:id}:{documentId:id}),reason:note||'Rejected during review.'})},
    editReview:async(id,fields,reviewed,journals,reviewNote)=>{await book.act(state.cases.some(c=>c.id===id)?'edit-case':'edit',state.cases.some(c=>c.id===id)?{caseId:id,fields,reviewed,...(journals?{journals}:{}),...(reviewNote!==undefined?{reviewNote}:{})}:{documentId:id,...fields})},
    stageCase:async(workflow,result,source={})=>{
@@ -47,8 +47,7 @@ export function AppProvider({children}:{children:ReactNode}){
     if(sure&&clean){
      try{
       // The engine's own checks still run: a journal that does not balance or fit the chart stays for review.
-      if(Array.isArray(result.actions)&&(result.actions as {type:string}[]).some(a=>a.type==='journal'))await book.act('edit-case',{caseId:id,reviewed:true,reviewNote:'Auto-approved: AI was sure and had no questions.'},undefined,true)
-      await book.act('approve-case',{caseId:id,auto:true},undefined,true)
+      await book.act('approve-case',{caseId:id,auto:true,reviewed:true},undefined,true)
      }catch{/* stays in the Inbox for a person */}
     }
    },
