@@ -2,6 +2,7 @@ import {createContext,useContext,useRef,useState,type ReactNode} from 'react'
 import {useApp} from './AppContext'
 import {runOCR,processDocument,fileToBase64} from '../lib/api'
 import {readyForUpload} from '../lib/shrinkImage'
+import {evidenceUrl} from '../lib/evidence'
 import {workflowFromResult} from '../lib/docTypes'
 
 /** One upload + AI conversation shared by the Inbox, Bank recon, Month-end and the floating AI button. */
@@ -13,6 +14,7 @@ export interface Batch{id:number;files:BatchFile[];done:boolean;stopping?:boolea
 interface Value{
  messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
  upload:(files:FileList|File[],task?:string,note?:string)=>Promise<void>
+ recheck:(items:{id:string;evidence?:string;filename:string;mimeType?:string}[])=>Promise<void>
  send:(text:string,task?:string,extra?:unknown)=>Promise<Record<string,unknown>|undefined>
  clearFailed:()=>void
  batch:Batch|null;clearBatch:()=>void;stop:()=>void
@@ -42,7 +44,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   }
   return result as Record<string,unknown>
  }
- const upload=async(input:FileList|File[],task='auto',note='')=>{
+ const upload=async(input:FileList|File[],task='auto',note='',replaceIds:string[]=[])=>{
   note=note.trim().slice(0,1000)
   if(busy.current)return
   const files=Array.from(input).slice(0,50)
@@ -62,7 +64,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
     const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
     if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false)
+    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false,replaceIds[i]||'')
     mark(i,describe(result))
    }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
   }
@@ -79,6 +81,20 @@ export function ProcessorProvider({children}:{children:ReactNode}){
    if(stopRef.current&&next<files.length){const from=next;setBatch(b=>b&&{...b,stopped:true,files:b.files.map((f,j)=>j>=from?{...f,status:'stopped',detail:'Not processed'}:f)})}
   }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100);setBatch(b=>b&&{...b,done:true,stopping:false})}
  }
+ /** Reads cards again from their original files, e.g. after Client setup changed. Each file is its own AI call. */
+ const recheck=async(items:{id:string;evidence?:string;filename:string;mimeType?:string}[])=>{
+  if(busy.current)return
+  const files:File[]=[],ids:string[]=[]
+  for(const item of items.slice(0,50)){
+   try{
+    const url=await evidenceUrl(item.evidence,600);if(!url)continue
+    const blob=await (await fetch(url)).blob()
+    files.push(new File([blob],item.filename||'document.pdf',{type:item.mimeType||blob.type}));ids.push(item.id)
+   }catch{/* file not reachable: the card stays as it is */}
+  }
+  if(!files.length)throw Error('The original files for these cards could not be opened. Upload them again.')
+  await upload(files,'auto','',ids)
+ }
  const send=async(text:string,task='auto',extra?:unknown)=>{
   if(busy.current||!text.trim())return undefined
   busy.current=true;setProcessing(true);setStage('Thinking')
@@ -93,7 +109,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   catch(e){if(answering)throw e;push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
- return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>
+ return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,recheck,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>
 }
 /** What the AI decided a file is, in a few words. */
 function describe(result:Record<string,unknown>):Partial<BatchFile>{
