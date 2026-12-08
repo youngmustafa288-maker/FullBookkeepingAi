@@ -102,7 +102,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
    if(c.actions.some(a=>a.type==='journal'))c.reviewed=false;
   }
  } else if(type==='reject-case') {
-  const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','Only a pending case can be rejected.');c.status='rejected';c.rejectionReason=required(p.reason,'Rejection reason');
+  const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','Only a pending case can be rejected.');c.status='rejected';c.rejectionReason=required(p.reason,'Rejection reason');delete c.fields.sourceText;
  } else if(type==='approve-case') {
   const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','This case is no longer pending.');
   assert(c.actions.length>0,'Nothing to approve here. Answer the AI or reject it.');
@@ -153,7 +153,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
     s=applyAction(s,{id:`${actionId}:approved`,type:'approve',payload:{documentId:actionId}},actor,now);
    }
   }
-  const saved=s.cases.find(c=>c.id===caseId);saved.status='approved';if(skipped.length)saved.unallocated=skipped;saved.approvedBy=actor;saved.approvedAt=now;
+  const saved=s.cases.find(c=>c.id===caseId);saved.status='approved';delete saved.fields.sourceText;if(skipped.length)saved.unallocated=skipped;saved.approvedBy=actor;saved.approvedAt=now;
   s.revision=previous.revision;
  } else if(type==='document') {
   assert(financialKinds.includes(p.kind),'Unsupported document type.');

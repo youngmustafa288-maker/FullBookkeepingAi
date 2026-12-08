@@ -73,6 +73,8 @@ export interface ReviewItem {
   options?: string[]
   /** Set when the card was read again or redone after the user's answer. */
   updated?: 'answer'|'recheck'
+  /** Text read from the file, kept while the card is open so answers are checked against the document. */
+  sourceText?: string
   id: string
   clientId: string
   workflow: Exclude<WorkflowId, 'reporting'>

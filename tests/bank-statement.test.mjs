@@ -68,3 +68,12 @@ test('statements are filed by account number, then bank name, and never mixed in
  assert.equal(pickBankAccount(many,'CIMB Bank Berhad','8000123').code,'1030')
  assert.match(pickBankAccount(many,'Maybank','').problem,/doesn't match one bank account/)
 })
+
+test('proposed amounts and references must be on the document',async()=>{
+ const {sourceWarnings}=await import('../server/source-check.mjs')
+ const coffee='KOPI PAGI CAFE SS15 17/12/2026 Bill # A-2291 2 x Latte 18.00 1 x Kaya toast 5.40 TOTAL RM 23.40 Paid: CASH'
+ assert.deepEqual(sourceWarnings([{type:'document',payload:{amount:'23.40',reference:'A-2291'}}],coffee),[])
+ assert.equal(sourceWarnings([{type:'document',payload:{amount:'2340',reference:'INV-1088'}}],coffee).length,2)
+ assert.deepEqual(sourceWarnings([{type:'document',payload:{amount:'8400',reference:'INV-1088'}}],'Full payment for invoice INV-1088 Amount paid 8,400.00'),[])
+ assert.deepEqual(sourceWarnings([{type:'document',payload:{amount:'23.4',reference:'A-2291'}}],'{"total": 23.4, "reference": "A-2291", "merchant": "KOPI PAGI"}'),[])
+})

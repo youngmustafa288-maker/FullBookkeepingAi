@@ -28,7 +28,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string;thread?:{from:'ai'|'you';text:string}[]},withHistory=true,replaces='',toChat=false)=>{
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string;sourceText?:string;thread?:{from:'ai'|'you';text:string}[]},withHistory=true,replaces='',toChat=false)=>{
   // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
   const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
@@ -66,7 +66,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
     const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
     if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false,replaceIds[i]||'')
+    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note,sourceText:String((extracted.data as {rawText?:unknown})?.rawText||'').slice(0,4000)},false,replaceIds[i]||'')
     mark(i,describe(result))
    }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
   }
@@ -100,12 +100,12 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const send=async(text:string,task='auto',extra?:unknown)=>{
   if(busy.current||!text.trim())return undefined
   busy.current=true;setProcessing(true);setStage('Thinking')
-  const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string;thread?:{from:'ai'|'you';text:string}[]}}|undefined)?.answering_case
+  const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string;sourceText?:string;thread?:{from:'ai'|'you';text:string}[]}}|undefined)?.answering_case
   // Answers typed on a document card stay on the card; only the chat box talks in the chat.
   if(!answering)push({role:'user',content:text.trim()})
   try{
    // An answer to one card is about that file only: no other files or earlier chat go with it.
-   if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||'',thread:answering.thread}:{evidence:'',filename:'',mimeType:'',thread:answering.thread},false,answering.id)
+   if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||'',sourceText:answering.sourceText,thread:answering.thread}:{evidence:'',filename:'',mimeType:'',thread:answering.thread},false,answering.id)
    return await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})},undefined,true,'',true)
   }
   catch(e){if(answering)throw e;push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
