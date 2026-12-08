@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
-import {BookOpenCheck,Check,ChevronDown,FileBarChart,LogOut,Plus,Search} from 'lucide-react'
+import {Check,ChevronDown,LogOut,Plus,Search} from 'lucide-react'
 import {localMode,useBookkeeping} from '../bookkeeping/context'
 import {useApp} from '../context/AppContext'
 import {useAuth} from '../context/AuthContext'
@@ -55,9 +55,6 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
     </div>}
     {moreOpen&&<div className="ui-menu ui-rise" role="menu">
      <div style={{padding:'8px 12px 10px',fontSize:13}}><strong style={{display:'block',fontWeight:500}}>{name}</strong><span className="ui-muted">{localMode?'Local demo · this browser only':'Signed in'}</span></div>
-     <hr/>
-     <button role="menuitem" className={page==='reports'?'active':''} onClick={()=>go('reports')}><FileBarChart size={16}/>Reports</button>
-     <button role="menuitem" className={page==='audit'?'active':''} onClick={()=>go('audit')}><BookOpenCheck size={16}/>Audit log</button>
      <hr/>
      <button role="menuitem" onClick={onSignOut}><LogOut size={16}/>Sign out</button>
     </div>}
