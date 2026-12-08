@@ -7,7 +7,7 @@ import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {bankReconciliations,cashbook} from '../bookkeeping/reconciliation.mjs'
 import {candidates} from '../bookkeeping/engine.mjs'
-import {BankReviewPanel} from '../components/BankReviewPanel'
+import {BankStatementTable} from '../components/BankStatementTable'
 import {AiMark} from '../components/AiButton'
 import {rm} from '../lib/clientSettings'
 import type {PageId} from '../types'
@@ -144,8 +144,8 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
     </div>)}
     {!open.length&&<div className="ui-empty">Every statement line is matched.</div>}
    </div>
-   <div className="ui-spread"><span className="ui-hint">{matchedCount} line{matchedCount===1?'':'s'} matched</span><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowDetail(v=>!v)}>{showDetail?'Hide':'Show'} full table (for accountants)</button></div>
-   {showDetail&&<div className="ui-legacy"><BankReviewPanel currency={currency}/></div>}
+   <div className="ui-spread"><span className="ui-hint">{matchedCount} line{matchedCount===1?'':'s'} matched</span><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowDetail(v=>!v)}>{showDetail?'Hide':'Show'} full statement table</button></div>
+   {showDetail&&<BankStatementTable currency={currency}/>}
   </>}
  </div>
 }
