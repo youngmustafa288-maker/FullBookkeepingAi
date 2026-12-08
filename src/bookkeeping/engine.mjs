@@ -109,7 +109,9 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   // The reviewer pressed Approve on a flagged card: they accept the proposal as it stands.
   if(c.blocked&&p.override===true){c.blocked=false;c.reviewNote=c.reviewNote||'Approved as proposed by the reviewer.'}
   assert(!c.blocked,'Resolve the flagged questions in full review before approval.');
-  const actions=validateCaseActions(c.actions),caseId=c.id,evidence=c.evidence;
+  const caseId=c.id,evidence=c.evidence;
+  // Cards made before evidence was filled in automatically: use the uploaded file for any entry missing it.
+  const actions=validateCaseActions(c.actions).map(a=>['document','journal'].includes(a.type)&&evidence&&!String(a.payload?.evidence||'').trim()?{...a,payload:{...a.payload,evidence}}:a);
   // Approve from the card: clicking Approve is the reviewer's sign-off on the proposed journal.
   if(p.reviewed===true)c.reviewed=true;
   if(actions.some(a=>a.type==='journal')){
