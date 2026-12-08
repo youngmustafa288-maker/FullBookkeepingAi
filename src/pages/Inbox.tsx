@@ -168,7 +168,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={()=>approveReview(r.id,true)}
      onReject={reason=>rejectReview(r.id,reason)}
-     onReply={text=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('AI is still busy with other files. Send your answer again in a moment.');const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])})}
+     onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('AI is still busy with other files. Send your answer again in a moment.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))setLearned(l=>l.includes(rule)?l:[...l,rule])})}
      onSaveRule={saveRule}
      onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} outsideError={cardErrors[r.id]||''}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
@@ -179,7 +179,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string,tapped?:boolean)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
@@ -188,7 +188,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const [err,setErr]=useState('')
  // Errors show on the card they belong to, under its buttons.
  const attempt=(f:()=>Promise<unknown>)=>{setErr('');setApproving(true);return f().catch(e=>setErr(e instanceof Error?e.message:'That did not work.')).finally(()=>setApproving(false))}
- const answer=(t:string)=>{setErr('');setSent(t);setReply('');void onReply(t).catch(e=>setErr(e instanceof Error?e.message:'Could not send the answer.')).finally(()=>setSent(''))}
+ const answer=(t:string,tapped=false)=>{setErr('');setSent(t);setReply('');void onReply(t,tapped).catch(e=>setErr(e instanceof Error?e.message:'Could not send the answer.')).finally(()=>setSent(''))}
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -253,7 +253,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
     </div></div>}
     {!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
-    {item.exception&&!done&&!sent&&(item.options||[]).length>0&&<div className="ui-answers">{item.options!.map(o=><button key={o} type="button" className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>answer(o)}>{o}</button>)}</div>}
+    {item.exception&&!done&&!sent&&(item.options||[]).length>0&&<div className="ui-answers">{item.options!.map(o=><button key={o} type="button" className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>answer(o,true)}>{o}</button>)}</div>}
     {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim())answer(reply.trim())}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {sent&&<div className="ui-thread"><div className="ui-thread__msg ui-thread__msg--you">{sent}</div><div className="ui-small ui-muted">AI is checking your answer…</div></div>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
