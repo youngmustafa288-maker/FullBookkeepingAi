@@ -5,6 +5,7 @@ import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {ReviewDrawer} from '../components/ReviewDrawer'
 import {DocViewer} from '../components/DocViewer'
+import {PdfPages,usePhoneView} from '../components/PdfPages'
 import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
 import {routeFiles} from '../lib/setupFiles'
@@ -150,6 +151,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 
 function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<void>;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
+ const phone=usePhoneView()
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -179,7 +181,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
   {open&&<div className="ui-item__body ui-rise">
    <div className="ui-preview ui-preview--doc">
     {url&&kindOfFile.startsWith('image/')?<img src={url} alt={`Original ${item.filename}`}/>
-    :url&&kindOfFile==='application/pdf'?<iframe src={`${url}#toolbar=0&view=FitH`} title={`Original ${item.filename}`}/>
+    :url&&kindOfFile==='application/pdf'?(phone?<PdfPages url={url} title={`Original ${item.filename}`} maxPages={3}/>:<iframe src={`${url}#toolbar=0&view=FitH`} title={`Original ${item.filename}`}/>)
     :<div className="ui-paper">
      <div style={{fontWeight:500,fontSize:12,color:'#0b0c0e'}}>{item.party}</div>
      <div>{item.reference}</div><div>{item.date}</div>

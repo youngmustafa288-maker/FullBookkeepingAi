@@ -603,7 +603,17 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 @keyframes ui-sorted { 0%, 18% { box-shadow: 0 10px 30px rgba(11,12,14,.07) } 22%, 42% { box-shadow: 0 10px 30px rgba(31,45,230,.16), inset 0 0 0 1.5px rgba(31,45,230,.35) } 48%, 100% { box-shadow: 0 10px 30px rgba(11,12,14,.07) } }
 .ui-authbg__fade { position: absolute; inset: 0; background: radial-gradient(ellipse 480px 520px at center, rgba(238,240,243,.85), transparent 70%); }
 @media (max-width: 900px) { .ui-authbg__col--1, .ui-authbg__col--2 { display: none; } .ui-authbg__col { opacity: .45; width: 150px; } .ui-authbg__col--0 { left: -40px; } .ui-authbg__col--3 { right: -40px; } }
-@media (max-width: 520px) { .ui-authbg__col { display: none; } }
+@media (max-width: 520px) {
+  .ui-center--auth { min-height: 100dvh; }
+  .ui-authbg__col { display: block; width: 120px; opacity: .7; }
+  .ui-authbg__col--0 { left: -18px; } .ui-authbg__col--3 { right: -18px; }
+  .ui-authbg__col--1 { display: block; left: 50%; transform: translateX(-50%); opacity: .55; }
+  .ui-authbg__col--2 { display: none; }
+  .ui-authbg__doc { padding: 10px 10px 9px; font-size: 11px; border-radius: 12px; }
+  .ui-authbg__orb--a { width: 320px; height: 320px; } .ui-authbg__orb--b { width: 300px; height: 300px; }
+  .ui-authbg__fade { background: radial-gradient(ellipse 260px 300px at center, rgba(238,240,243,.55), transparent 70%); }
+  .ui-center--auth .ui-auth .ui-card { background: rgba(255,255,255,.74); backdrop-filter: blur(8px) saturate(1.3); -webkit-backdrop-filter: blur(8px) saturate(1.3); }
+}
 @media (prefers-reduced-motion: reduce) { .ui-authbg *, .ui-authbg { animation: none !important; } }
 
 /* Bank recon: live matching */
@@ -620,3 +630,10 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-live__desc b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-live__desc small { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-live__row .ui-mono.out { color: var(--muted); }
+
+/* PDFs on phones: drawn as pages instead of an iframe */
+.ui-pdfpages { width: 100%; height: 100%; overflow: auto; -webkit-overflow-scrolling: touch; }
+.ui-pdfpages__list { display: grid; gap: 8px; }
+.ui-pdfpages__page { display: block; width: 100%; height: auto; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(11,12,14,.08); }
+.ui-preview--doc .ui-pdfpages { max-height: 460px; border-radius: 10px; }
+.ui-review__frame .ui-pdfpages, .ui-viewer__body .ui-pdfpages { align-self: stretch; padding: 8px; }

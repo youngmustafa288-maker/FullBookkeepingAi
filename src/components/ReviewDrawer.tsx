@@ -8,6 +8,7 @@ import {evidenceUrl} from '../lib/evidence'
 import {singularFor} from '../lib/docTypes'
 import {AiMark} from './AiButton'
 import {JournalProposalEditor} from './JournalProposalEditor'
+import {PdfPages,usePhoneView} from './PdfPages'
 import type {JournalCorrection} from '../context/AppContext'
 
 interface Props{item:ReviewItem|null;onClose:()=>void;onApprove:(id:string)=>Promise<void>;onReject:(id:string)=>Promise<void>}
@@ -21,6 +22,7 @@ const isQuestion=(l:string)=>/^\d+[.)]\s/.test(l)
 /** Full review: the original document on the left, everything to check and change on the right. */
 export function ReviewDrawer({item,onClose,onApprove,onReject}:Props){
  const {editReview,recordDetails}=useApp(),{state}=useBookkeeping()
+ const phone=usePhoneView()
  const [fields,setFields]=useState<Record<string,string|number>>({}),[journals,setJournals]=useState<Record<number,JournalCorrection>>({}),[reviewNote,setReviewNote]=useState(''),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[url,setUrl]=useState<string|undefined>()
  const current=item?(recordDetails.find(r=>r.id===item.id)||item):null
  useEffect(()=>{
@@ -71,7 +73,7 @@ export function ReviewDrawer({item,onClose,onApprove,onReject}:Props){
      <div className="ui-spread"><span className="ui-small ui-muted" style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{current.filename}</span>{url&&<a className="ui-btn ui-btn--white ui-btn--sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open</a>}</div>
      <div className="ui-review__frame">
       {url&&mime.startsWith('image/')?<img src={url} alt={`Original ${current.filename}`}/>
-      :url&&mime==='application/pdf'?<iframe src={`${url}#view=FitH`} title={`Original ${current.filename}`}/>
+      :url&&mime==='application/pdf'?(phone?<PdfPages url={url} title={`Original ${current.filename}`}/>:<iframe src={`${url}#view=FitH`} title={`Original ${current.filename}`}/>)
       :<div className="ui-empty">{url?<a href={url} target="_blank" rel="noreferrer">Download the original</a>:'No file stored for this one.'}</div>}
      </div>
     </section>

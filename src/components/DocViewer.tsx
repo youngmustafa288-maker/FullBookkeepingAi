@@ -3,10 +3,12 @@ import {createPortal} from 'react-dom'
 import {ExternalLink,X} from 'lucide-react'
 import {evidenceUrl} from '../lib/evidence'
 import {originalName} from '../lib/docTypes'
+import {PdfPages,usePhoneView} from './PdfPages'
 
 /** Opens a stored source document in a popup, at the given page for PDFs. */
 export function DocViewer({evidence,title,page,onClose}:{evidence:string;title:string;page?:number|null;onClose:()=>void}){
  const [url,setUrl]=useState<string|null|undefined>(undefined)
+ const phone=usePhoneView()
  useEffect(()=>{let live=true;void evidenceUrl(evidence,300).then(u=>{if(live)setUrl(u||null)});return()=>{live=false}},[evidence])
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[onClose])
  const name=originalName(evidence),isPdf=/\.pdf$/i.test(name),isImage=/\.(jpe?g|png|webp)$/i.test(name)
@@ -19,7 +21,7 @@ export function DocViewer({evidence,title,page,onClose}:{evidence:string;title:s
     {url===undefined?<div className="ui-empty">Loading…</div>
     :url===null?<div className="ui-empty">This file wasn't stored, so it can't be shown. It may be from an older upload.</div>
     :isImage?<img src={url} alt={title}/>
-    :isPdf?<iframe src={src} title={title}/>
+    :isPdf?(phone?<PdfPages url={url} title={title} startPage={page}/>:<iframe src={src} title={title}/>)
     :<div className="ui-empty">Preview not available. Use Open to download it.</div>}
    </div>
   </div>
