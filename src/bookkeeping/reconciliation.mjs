@@ -63,7 +63,7 @@ export function controlReconciliation(state, role, asOf='9999-12-31', currency='
   const gl=glNet(state,controlCode,currency,asOf)
   const posted=new Set((state.journals||[]).filter(j=>j.currency===currency&&j.date<=asOf&&j.sourceDocumentId).map(j=>j.sourceDocumentId))
   const relevant=role==='customer'?new Set(['sales-invoice','sales-credit','customer-receipt','customer-refund']):new Set(['purchase-invoice','purchase-credit','supplier-payment','supplier-refund'])
-  const unposted=(state.documents||[]).filter(d=>d.status==='approved'&&d.currency===currency&&d.date<=asOf&&relevant.has(d.kind)&&!posted.has(d.id))
+  const unposted=(state.documents||[]).filter(d=>d.status==='approved'&&!d.opening&&d.currency===currency&&d.date<=asOf&&relevant.has(d.kind)&&!posted.has(d.id))
   const opening=(state.journals||[]).some(j=>j.kind==='opening'&&j.currency===currency&&j.date<=asOf)
   // A/R normally debit-positive; A/P normally credit-positive. A signed difference is meaningful even for a credit balance.
   const ledgerBalance=gl===null?null:role==='supplier'?-gl:gl

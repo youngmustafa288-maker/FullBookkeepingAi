@@ -19,9 +19,9 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
 
  const exportedDocs=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
  const exportedJournals=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.journalIds)),[state.exports])
- const months=[...new Set(state.documents.filter(d=>d.status==='approved').map(d=>d.date.slice(0,7)))].sort().reverse()
+ const months=[...new Set(state.documents.filter(d=>d.status==='approved'&&!d.opening).map(d=>d.date.slice(0,7)))].sort().reverse()
  const inScope=(date:string)=>month==='all'||date.startsWith(month)
- const docs=state.documents.filter(d=>d.status==='approved'&&inScope(d.date)&&(!onlyNew||!exportedDocs.has(d.id)))
+ const docs=state.documents.filter(d=>d.status==='approved'&&!d.opening&&inScope(d.date)&&(!onlyNew||!exportedDocs.has(d.id)))
  const adjustments=state.journals.filter(j=>j.kind==='adjustment'&&inScope(j.date)&&(!onlyNew||!exportedJournals.has(j.id)))
  const kinds=kindOrder.filter(k=>docs.some(d=>d.kind===k))
  const tiles=[...kinds.map(k=>({id:k,label:labelFor(k),count:docs.filter(d=>d.kind===k).length,total:docs.filter(d=>d.kind===k).reduce((n,d)=>n+d.amount,0)})),

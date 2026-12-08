@@ -44,7 +44,7 @@ export function statementReadiness(state, asOf, currency) {
   checkDate(asOf, 'Reporting date')
   const journals = (state.journals || []).filter(j=>j.currency===currency&&j.date<=asOf)
   const posted = new Set(journals.map(j=>j.sourceDocumentId).filter(Boolean))
-  const approvedSources = (state.documents || []).filter(d=>d.status==='approved'&&d.currency===currency&&d.date<=asOf)
+  const approvedSources = (state.documents || []).filter(d=>d.status==='approved'&&!d.opening&&d.currency===currency&&d.date<=asOf)
   const missing = approvedSources.filter(d=>!posted.has(d.id))
   const opening = journals.some(j=>j.kind==='opening')
   return {currency,asOf,opening,postedJournals:journals.length,approvedSources:approvedSources.length,unpostedSources:missing.length,missingReferences:missing.map(d=>d.reference),completeForRecordedSources:opening&&missing.length===0&&journals.length>0}

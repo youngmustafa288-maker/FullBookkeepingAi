@@ -51,7 +51,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   const c=state.cases.find(x=>x.id===r.id)
   return {...r,kind:c?caseKind(c):String(r.fields.kind||'miscellaneous')}
  }),[reviews,state.cases,activeClientId])
- const done=useMemo(()=>state.documents.filter(d=>d.status==='approved').slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
+ const done=useMemo(()=>state.documents.filter(d=>d.status==='approved'&&!d.opening).slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
  const needs=rows.filter(r=>r.exception),ready=rows.filter(r=>!r.exception)
  const readyToExport=done.filter(d=>!exported.has(d.id)).length
  const total=readyToExport+rows.length

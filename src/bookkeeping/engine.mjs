@@ -129,6 +129,25 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   const amount=minor(p.amount);assert(amount>0,'Amount must be greater than zero.');
   if(p.dueDate)date(p.dueDate);
   s.documents.push({id,kind:p.kind,reference,party,purchaseOrder:String(p.purchaseOrder||''),date:date(p.date),dueDate:p.dueDate||null,currency,amount,status:'pending',direction:['customer-receipt','supplier-refund','sales-invoice'].includes(p.kind)?'in':p.kind==='miscellaneous'&&p.direction==='in'?'in':'out',bankAccount:String(p.bankAccount||''),category:String(p.category||''),originalId:p.originalId||null,evidence:String(p.evidence||''),page:Number.isInteger(Number(p.page))&&Number(p.page)>0&&Number(p.page)<10000?Number(p.page):null,note:String(p.note||''),approvedBy:null});
+ } else if(type==='opening-invoices') {
+  // Unpaid invoices at the opening date. Their amounts are already inside the opening balances,
+  // so they create no journal and are never exported: they only let later payments be matched.
+  const currency=String(p.currency||'MYR').toUpperCase();
+  const opening=s.journals.find(j=>j.kind==='opening'&&j.currency===currency);
+  assert(opening,'Save the opening balances first.');
+  assert(Array.isArray(p.rows)&&p.rows.length>0&&p.rows.length<=2000,'Add between 1 and 2,000 unpaid invoices.');
+  const evidence=required(p.evidence,'Source file');
+  p.rows.forEach((r,i)=>{
+   const row=`Row ${i+1}: `;
+   assert(['sales-invoice','purchase-invoice'].includes(r.kind),row+'type must be Sales or Purchase.');
+   const reference=required(r.reference,row+'Invoice number'),party=required(r.party,row+'Customer / supplier');
+   const when=date(r.date);assert(when<=opening.date,`${row}invoice date must be on or before the opening date ${opening.date}.`);
+   if(r.dueDate)date(r.dueDate);
+   let amount;try{amount=minor(String(r.amount).replace(/,/g,''))}catch{throw Error(row+'amount is not a number.')}
+   assert(amount>0,row+'amount must be more than zero.');
+   assert(!s.documents.some(d=>d.status!=='rejected'&&d.kind===r.kind&&d.party.toLowerCase()===party.toLowerCase()&&d.reference.toLowerCase()===reference.toLowerCase()&&d.currency===currency),`${row}${reference} for ${party} is already in the books.`);
+   s.documents.push({id:`${id}:${i}`,kind:r.kind,reference,party,purchaseOrder:'',date:when,dueDate:r.dueDate||null,currency,amount,status:'approved',direction:r.kind==='sales-invoice'?'in':'out',bankAccount:'',category:'',originalId:null,evidence,page:null,note:'Unpaid at opening',approvedBy:actor,opening:true});
+  });
  } else if(type==='approve') {
   const d=s.documents.find(d=>d.id===p.documentId);assert(d?.status==='pending','This document is not pending approval.');
   assert(!s.closedThrough||d.date>s.closedThrough,'The document period is closed.');

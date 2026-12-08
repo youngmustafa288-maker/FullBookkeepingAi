@@ -33,14 +33,20 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const {companyId,revision,action}=req.body||{}
   if(typeof companyId!=='string'||!Number.isSafeInteger(revision)||!action||typeof action.id!=='string'||JSON.stringify(action).length>1_500_000)return res.status(400).json({error:'Invalid company, revision or action.'})
   const {user,admin}=await authorise(req,companyId);if(!admin)return res.status(503).json({error:'Configure the server-only service role key to save company records.'})
-  const {data,error}=await admin.from('bookkeeping_workspaces').select('state').eq('company_id',companyId).maybeSingle();if(error)throw error
-  const current=requireWorkspaceState(data,newState)
-  if(current.audit.some((a:{id:string})=>a.id===action.id))return res.json({state:current,idempotent:true})
-  if(current.revision!==revision)return res.status(409).json({error:'Records changed in another session. Reload before retrying.'})
-  const updated=applyAction(current,action,user.id)
-  const {error:saveError}=await admin.rpc('save_bookkeeping_workspace',{target_company:companyId,expected_revision:revision,new_state:updated})
-  if(saveError)return res.status(409).json({error:'Save conflict. Reload company records and retry with the same action ID.'})
-  return res.json({state:updated,external_posted:false})
+  // Two people can work on the same client at once. Each action is checked again against the
+  // latest records (not the copy the browser had), so a change made by someone else is kept and
+  // only a real clash (e.g. the same item already approved) is refused by the rules.
+  for(let attempt=0;attempt<4;attempt++){
+   const {data,error}=await admin.from('bookkeeping_workspaces').select('state').eq('company_id',companyId).maybeSingle();if(error)throw error
+   const current=requireWorkspaceState(data,newState)
+   if(current.audit.some((a:{id:string})=>a.id===action.id))return res.json({state:current,idempotent:true})
+   const updated=applyAction(current,action,user.id)
+   const {error:saveError}=await admin.rpc('save_bookkeeping_workspace',{target_company:companyId,expected_revision:current.revision,new_state:updated})
+   if(!saveError)return res.json({state:updated,external_posted:false,merged:current.revision!==revision})
+   if(!/revision conflict/i.test(saveError.message||''))throw saveError
+   await new Promise(r=>setTimeout(r,150*(attempt+1)))
+  }
+  return res.status(409).json({error:'Someone else is saving on this client right now. Try again in a moment.'})
  }catch(e){
    console.error('Bookkeeping API handler error:', e)
    const err=e as Error&{status?:number}

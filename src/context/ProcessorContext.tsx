@@ -1,6 +1,7 @@
 import {createContext,useContext,useRef,useState,type ReactNode} from 'react'
 import {useApp} from './AppContext'
 import {runOCR,processDocument,fileToBase64} from '../lib/api'
+import {readyForUpload} from '../lib/shrinkImage'
 import {workflowFromResult} from '../lib/docTypes'
 
 /** One upload + AI conversation shared by the Inbox, Bank recon, Month-end and the floating AI button. */
@@ -17,7 +18,7 @@ interface Value{
  batch:Batch|null;clearBatch:()=>void;stop:()=>void
 }
 const Context=createContext<Value|null>(null)
-export const acceptedFiles='.pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt'
+export const acceptedFiles='.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.csv,.xlsx,.txt'
 export function mimeFor(file:File){const ext=file.name.toLowerCase().split('.').pop();return ({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'}[ext||'']||file.type||'application/octet-stream')}
 
 export function ProcessorProvider({children}:{children:ReactNode}){
@@ -54,11 +55,11 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   let next=0,finished=0
   const one=async(i:number)=>{
    const file=files[i],fail=(reason:string)=>{mark(i,{status:'failed',detail:reason});setFailed(old=>[{name:file.name,reason,at:new Date().toISOString()},...old].slice(0,50))}
-   if(file.size>3_000_000){fail('File is over 3 MB. Split or compress it.');return}
-   if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, CSV, XLSX or text.');return}
+   if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, HEIC, CSV, XLSX or text.');return}
    try{
     setStage(lanes>1?`Reading ${lanes} files at a time`:`Reading ${file.name}`);mark(i,{status:'reading'})
-    const mime=mimeFor(file),extracted=await runOCR(await fileToBase64(file),mime,activeClientId,file.name)
+    const ready=await readyForUpload(file)
+    const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
     push({role:'user',content:`Uploaded ${file.name}.`})
     if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})

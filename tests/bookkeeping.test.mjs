@@ -36,3 +36,18 @@ test('a paid faulty-goods credit and refund case preserves history without new m
 test('review corrections reach the approved record and approved records cannot be overwritten',()=>{const h=harness();h.act('stage-case',{workflow:'invoice',evidence:'Source',actions:[{type:'document',payload:{kind:'sales-invoice',reference:'WRONG',party:'Buyer',date:'2026-11-01',amount:'100',currency:'MYR'}}]},'correct-case');h.act('edit-case',{caseId:'correct-case',fields:{reference:'CORRECT',amount:'95.00'}});h.act('approve-case',{caseId:'correct-case'});assert.equal(h.s.documents[0].reference,'CORRECT');assert.equal(h.s.documents[0].amount,9500);assert.throws(()=>h.act('edit',{documentId:h.s.documents[0].id,amount:'50'}),/pending/);assert.throws(()=>h.act('edit-case',{caseId:'correct-case',fields:{amount:'50'}}),/pending/)})
 test('case approval retries do not duplicate approved documents',()=>{const h=harness();h.act('stage-case',{evidence:'Source',actions:[{type:'document',payload:{kind:'expense-receipt',reference:'R-RETRY',party:'Shop',date:'2026-11-01',amount:'5',currency:'MYR'}}]},'retry-case');h.act('approve-case',{caseId:'retry-case'},'approve-retry');const previous=h.s;h.act('approve-case',{caseId:'retry-case'},'approve-retry');assert.equal(h.s,previous);assert.equal(h.s.documents.length,1)})
 test('closing schedule settings persist with validated values',()=>{const h=harness(),schedule={financialYearEnd:'31 December',firstPeriod:'2026-11',bookCloseDay:10,cutOffRule:'Include documents through month-end',reminderTiming:'7 days before close',lateEntryRule:'Move to the next open period'};h.act('close-schedule',{schedule});assert.deepEqual(h.s.closeSchedule,schedule);assert.throws(()=>h.act('close-schedule',{schedule:{...schedule,bookCloseDay:31}}),/between 1 and 28/);assert.throws(()=>h.act('close-schedule',{schedule:{...schedule,firstPeriod:'November 2026'}}),/YYYY-MM/)})
+test('unpaid invoices at opening can be matched and are never re-posted',async()=>{
+ const {statementReadiness}=await import('../src/bookkeeping/statements.mjs')
+ const h=harness();const chart='| Code | Name | Type | Active |\n|---|---|---|---|\n| 1020 | Bank | Asset | yes |\n| 1100 | Trade debtors | Asset | yes |\n| 3000 | Capital | Equity | yes |'
+ h.act('context',{slot:'glCodes',content:chart})
+ assert.throws(()=>h.act('opening-invoices',{currency:'MYR',evidence:'list.csv',rows:[{kind:'sales-invoice',reference:'INV-1088',party:'Mutiara Cafe',date:'2026-11-12',amount:'8400'}]}),/opening balances first/)
+ h.act('journal',{kind:'opening',reference:'OPEN',date:'2026-11-30',currency:'MYR',evidence:'TB',lines:[{code:'1100',debit:'8400'},{code:'3000',credit:'8400'}]})
+ assert.throws(()=>h.act('opening-invoices',{currency:'MYR',evidence:'list.csv',rows:[{kind:'sales-invoice',reference:'INV-9',party:'X',date:'2026-12-02',amount:'10'}]}),/on or before the opening date/)
+ h.act('opening-invoices',{currency:'MYR',evidence:'list.csv',rows:[{kind:'sales-invoice',reference:'INV-1088',party:'Mutiara Cafe',date:'2026-11-12',dueDate:'2026-12-12',amount:'8,400.00'}]},'oi')
+ assert.equal(h.s.documents[0].status,'approved');assert.equal(h.s.documents[0].opening,true);assert.equal(openAmount(h.s,'oi:0'),840000)
+ assert.throws(()=>h.act('opening-invoices',{currency:'MYR',evidence:'again.csv',rows:[{kind:'sales-invoice',reference:'INV-1088',party:'Mutiara Cafe',date:'2026-11-12',amount:'8400'}]}),/already in the books/)
+ const pay=h.doc('customer-receipt','8400',{party:'Mutiara Cafe',date:'2026-12-09'})
+ h.act('allocate',{invoiceId:'oi:0',paymentId:pay,amount:'8400',date:'2026-12-09'})
+ assert.equal(openAmount(h.s,'oi:0'),0)
+ assert.equal(statementReadiness(h.s,'2026-12-31','MYR').missingReferences.includes('INV-1088'),false)
+})

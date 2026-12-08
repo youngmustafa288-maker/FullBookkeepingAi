@@ -7,6 +7,7 @@ import {reviewOpeningGrid} from '../bookkeeping/opening.mjs'
 import {readOpeningFile} from './OpeningBalances'
 import {downloadCsv} from '../lib/format'
 import {rm} from '../lib/clientSettings'
+import {OpenInvoices} from './OpenInvoices'
 
 const lastDayOfPreviousMonth=()=>{const d=new Date();return new Date(Date.UTC(d.getFullYear(),d.getMonth(),0)).toISOString().slice(0,10)}
 /** Finds a date like "31 Oct 2026" or "2026-10-31" in a file name. */
@@ -35,7 +36,7 @@ export function OpeningUpload({file,currency,clientId,onDone}:{file:File|null;cu
  }
  const template=()=>downloadCsv(`opening-balances-template.csv`,[...chart.values()].filter(a=>a.active).map(a=>({Code:a.code,Name:a.name,Debit:'',Credit:''})))
 
- if(existing)return <p className="ui-hint">Saved as of {existing.date}: {existing.lines.length} accounts, total {rm(existing.debitTotal,currency)}. To change them, ask your accountant for an adjusting entry.</p>
+ if(existing)return <><p className="ui-hint">Saved as of {existing.date}: {existing.lines.length} accounts, total {rm(existing.debitTotal,currency)}. To change them, ask your accountant for an adjusting entry.</p><OpenInvoices currency={currency}/></>
  if(!chart.size)return <p className="ui-hint">Upload the chart of accounts first. Opening balances use its codes.</p>
  return <div className="ui-opening">
   {!source&&!reading&&<p className="ui-hint">Drop the trial balance on this row, or use the button. It needs Code, Debit and Credit columns. <button type="button" className="ui-link" onClick={template}><Download size={12}/> Download a template</button> with your codes already filled in.</p>}
