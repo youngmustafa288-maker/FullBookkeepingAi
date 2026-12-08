@@ -101,7 +101,11 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
  } else if(type==='reject-case') {
   const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','Only a pending case can be rejected.');c.status='rejected';c.rejectionReason=required(p.reason,'Rejection reason');
  } else if(type==='approve-case') {
-  const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','This case is no longer pending.');assert(!c.blocked&&c.actions.length>0,'Resolve the flagged questions in full review before approval.');
+  const c=s.cases.find(c=>c.id===p.caseId);assert(c?.status==='pending','This case is no longer pending.');
+  assert(c.actions.length>0,'Nothing to approve here. Answer the AI or reject it.');
+  // The reviewer pressed Approve on a flagged card: they accept the proposal as it stands.
+  if(c.blocked&&p.override===true){c.blocked=false;c.reviewNote=c.reviewNote||'Approved as proposed by the reviewer.'}
+  assert(!c.blocked,'Resolve the flagged questions in full review before approval.');
   const actions=validateCaseActions(c.actions),caseId=c.id,evidence=c.evidence;
   // Approve from the card: clicking Approve is the reviewer's sign-off on the proposed journal.
   if(p.reviewed===true)c.reviewed=true;

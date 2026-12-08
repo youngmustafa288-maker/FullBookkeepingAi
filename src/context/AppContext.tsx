@@ -1,4 +1,5 @@
-import {createContext,useContext,useMemo,type ReactNode} from 'react'
+import {createContext,useContext,useMemo,useRef,type ReactNode} from 'react'
+import {findDuplicate} from '../lib/duplicates'
 import {useBookkeeping} from '../bookkeeping/context'
 import {openAmount,major,type Document,type ReviewCase} from '../bookkeeping/engine.mjs'
 import type {AuditEvent,GlCode,LedgerRecord,ReviewItem,VendorRule,Client,RecordType,WorkflowId} from '../types'
@@ -11,10 +12,12 @@ function workflowFor(kind:string,category=''):Exclude<WorkflowId,'reporting'>{
 }
 function sourceMime(evidence:string){return evidence.toLowerCase().endsWith('.pdf')?'application/pdf':/\.(jpg|jpeg)$/i.test(evidence)?'image/jpeg':/\.png$/i.test(evidence)?'image/png':undefined}
 export interface JournalCorrection{index:number;reference:string;date:string;currency:string;evidence:string;description:string;lines:{code:string;debit:string;credit:string}[]}
-interface Value{clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;records:LedgerRecord[];recordDetails:ReviewItem[];reviews:ReviewItem[];audit:AuditEvent[];vendorRules:VendorRule[];glCodes:GlCode[];approveReview:(id:string,signOff?:boolean)=>Promise<void>;rejectReview:(id:string,note?:string)=>Promise<void>;editReview:(id:string,fields:Record<string,string|number>,reviewed?:boolean,journals?:JournalCorrection[],reviewNote?:string)=>Promise<void>;stageCase:(workflow:WorkflowId,result:Record<string,unknown>,source?:{evidence?:string;filename?:string;mimeType?:string;note?:string})=>Promise<void>;addVendorRule:(rule:Omit<VendorRule,'id'>)=>void;addGlCode:(code:Omit<GlCode,'id'>)=>void}
+interface Value{clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;records:LedgerRecord[];recordDetails:ReviewItem[];reviews:ReviewItem[];audit:AuditEvent[];vendorRules:VendorRule[];glCodes:GlCode[];approveReview:(id:string,signOff?:boolean)=>Promise<void>;rejectReview:(id:string,note?:string)=>Promise<void>;editReview:(id:string,fields:Record<string,string|number>,reviewed?:boolean,journals?:JournalCorrection[],reviewNote?:string)=>Promise<void>;stageCase:(workflow:WorkflowId,result:Record<string,unknown>,source?:{evidence?:string;filename?:string;mimeType?:string;note?:string;replaces?:string})=>Promise<void>;addVendorRule:(rule:Omit<VendorRule,'id'>)=>void;addGlCode:(code:Omit<GlCode,'id'>)=>void}
 const Context=createContext<Value|null>(null)
 export function AppProvider({children}:{children:ReactNode}){
  const book=useBookkeeping(),{state,activeClientId}=book
+ // Latest records, also while a batch of files is still being read.
+ const latest=useRef(state);latest.current=state
  const value=useMemo<Value>(()=>{
   const docReview=(d:Document):ReviewItem=>({id:d.id,clientId:activeClientId,workflow:workflowFor(d.kind,d.category),reference:d.reference,party:d.party,amount:d.amount/100,currency:d.currency,date:d.date,confidence:null,queuedAt:state.audit.find(a=>a.id===d.id)?.timestamp||new Date().toISOString(),filename:d.evidence.split('/').pop()||'Evidence reference',evidence:d.evidence,attachmentMimeType:sourceMime(d.evidence),readOnly:d.status!=='pending',fields:{kind:d.kind,reference:d.reference,party:d.party,date:d.date,dueDate:d.dueDate||'',amount:major(d.amount),currency:d.currency,category:d.category,bankAccount:d.bankAccount,evidence:d.evidence,note:d.note},warning:!d.evidence?'Source evidence is required.':undefined})
   const caseReview=(c:ReviewCase):ReviewItem=>{
@@ -35,12 +38,15 @@ export function AppProvider({children}:{children:ReactNode}){
   for(const c of state.cases.filter(c=>c.status==='pending')){const d=c.actions.find(a=>a.type==='document')?.payload;if(d)records.push({id:c.id,clientId:activeClientId,reference:String(d.reference||'Pending reference'),type:labels[String(d.kind)]||'Other Transaction',party:String(d.party||'Pending party'),date:String(d.date||c.queuedAt.slice(0,10)),currency:String(d.currency||'MYR'),amount:Number(d.amount||0),status:'Draft',postedBy:'AI proposal',confidence:c.confidence??undefined})}
   const audit:AuditEvent[]=state.audit.slice().reverse().map(a=>({id:a.id,clientId:activeClientId,timestamp:a.timestamp,actor:a.actor,actorType:a.type==='stage-case'?'AI workflow':'Human',action:['approve','approve-case'].includes(a.type)?'Approved':['reject','reject-case'].includes(a.type)?'Rejected':a.type==='stage-case'||a.type==='document'?'Submitted':a.type==='allocate'||a.type==='unallocate'?'Allocated':a.type==='bank-match'?'Matched':a.type==='journal'?'Posted':a.type==='close'?'Period Closed':a.type==='reopen'?'Period Reopened':'Edited',reference:state.documents.find(d=>d.id===a.reference)?.reference||state.cases.find(c=>c.id===a.reference)?.fields.reference?.toString()||a.reference||(a.type==='close'?String(a.payload.date||'Month end'):a.type==='reopen'?'Reopen last close':a.type),original:JSON.stringify(a.payload),final:JSON.stringify({action:a.type}),note:a.type==='approve-case'?'Approved operational records; external posting not connected.':a.type==='close'?`Locked through ${String(a.payload.date||'')} · ${String(a.payload.reason||'')}`:a.type==='reopen'?`Reopened · ${String(a.payload.reason||'')}`:a.type}))
   return {clients:book.clients,activeClientId,setActiveClientId:book.setActiveClientId,records,recordDetails,reviews,audit,vendorRules:[],glCodes:[],
-   approveReview:async(id,signOff)=>{await book.act(state.cases.some(c=>c.id===id)?'approve-case':'approve',state.cases.some(c=>c.id===id)?{caseId:id,...(signOff?{reviewed:true}:{})}:{documentId:id})},
+   approveReview:async(id,signOff)=>{await book.act(state.cases.some(c=>c.id===id)?'approve-case':'approve',state.cases.some(c=>c.id===id)?{caseId:id,...(signOff?{reviewed:true,override:true}:{})}:{documentId:id})},
    rejectReview:async(id,note)=>{await book.act(state.cases.some(c=>c.id===id)?'reject-case':'reject',{...(state.cases.some(c=>c.id===id)?{caseId:id}:{documentId:id}),reason:note||'Rejected during review.'})},
    editReview:async(id,fields,reviewed,journals,reviewNote)=>{await book.act(state.cases.some(c=>c.id===id)?'edit-case':'edit',state.cases.some(c=>c.id===id)?{caseId:id,fields,reviewed,...(journals?{journals}:{}),...(reviewNote!==undefined?{reviewNote}:{})}:{documentId:id,...fields})},
    stageCase:async(workflow,result,source={})=>{
     const id=crypto.randomUUID()
+    const duplicate=findDuplicate(latest.current,result,source.replaces||'')
     await book.act('stage-case',{workflow,message:String(result.message||''),actions:result.actions||[],fields:{...((result.extracted_fields as object)||{}),...(source.note?{userNote:source.note}:{})},warnings:result.warnings||[],missing:result.missing_evidence||[],blocked:Boolean(result.blocked),confidence:typeof result.confidence==='number'?Math.round(result.confidence*100):null,evidence:source.evidence||'',filename:source.filename||'Chat proposal',mimeType:source.mimeType||''},id)
+    // A document already in the books (same reference, party and amount) is rejected straight away.
+    if(duplicate){try{await book.act('reject-case',{caseId:id,reason:`Duplicate: ${duplicate} is already in the books.`},undefined,true)}catch{/* stays for a person */}return}
     // Sure, clear proposals approve themselves. Anything guessed, flagged or unsure stays for a person.
     const sure=typeof result.confidence==='number'&&result.confidence>=0.95
     const clean=!result.blocked&&Array.isArray(result.actions)&&result.actions.length>0&&!(result.warnings as unknown[]||[]).length&&!(result.missing_evidence as unknown[]||[]).length

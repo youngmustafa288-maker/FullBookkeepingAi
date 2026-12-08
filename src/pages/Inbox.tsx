@@ -16,7 +16,7 @@ import {MAX_RULES,readRules,writeRules} from '../lib/clientSettings'
 import {parseChart} from '../bookkeeping/ledger.mjs'
 import type {PageId,ReviewItem} from '../types'
 
-type Tab='needs'|'ready'|'failed'|'done'
+type Tab='needs'|'ready'|'failed'|'done'|'rejected'
 /** Drops markdown stars and extra blank lines from AI text. */
 const clean=(t='')=>t.replace(/\*\*/g,'').replace(/\n{3,}/g,'\n\n').trim()
 const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' '}${Number(amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
@@ -53,6 +53,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  }),[reviews,state.cases,activeClientId])
  const done=useMemo(()=>state.documents.filter(d=>d.status==='approved'&&!d.opening).slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
  const needs=rows.filter(r=>r.exception),ready=rows.filter(r=>!r.exception)
+ // Rejected by a person or by AI (duplicates). Cards replaced by an answer are not shown.
+ const rejected=useMemo(()=>[
+  ...state.cases.filter(c=>c.status==='rejected'&&c.rejectionReason!=='Replaced after your answer.').map(c=>{const d=(c.actions.find(a=>a.type==='document')?.payload||{}) as Record<string,unknown>;return{id:c.id,name:c.filename||String(d.reference||'Document'),detail:[d.party||c.fields.party,d.reference||c.fields.reference].filter(Boolean).join(' · '),reason:c.rejectionReason||'',at:c.queuedAt}}),
+  ...state.documents.filter(d=>d.status==='rejected').map(d=>({id:d.id,name:d.evidence.split('/').pop()||d.reference,detail:`${d.party} · ${d.reference}`,reason:d.note,at:d.date}))
+ ].sort((a,b)=>String(b.at).localeCompare(String(a.at))),[state.cases,state.documents])
  const readyToExport=done.filter(d=>!exported.has(d.id)).length
  const total=readyToExport+rows.length
  const count=useCountUp(readyToExport)
@@ -122,7 +127,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 
   <div className="ui-section ui-rise" style={{animationDelay:'.14s'}}>
    <div className="ui-pills" role="tablist">
-    {([['needs',`Needs you ${needs.length}`],['ready',`Ready to approve ${ready.length}`],['failed',`Can't read ${failed.length}`],['done',`Done ${done.length}`]] as [Tab,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}
+    {([['needs',`Needs you ${needs.length}`],['ready',`Ready to approve ${ready.length}`],['failed',`Can't read ${failed.length}`],['done',`Done ${done.length}`],['rejected',`Rejected ${rejected.length}`]] as [Tab,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}
    </div>
    {kinds.length>1&&<div className="ui-chips">
     <button className={kind==='all'?'active':''} onClick={()=>setKind('all')}>All<small>{list.length}</small></button>
@@ -134,7 +139,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   {learned.map(r=><div key={r} className="ui-learned ui-rise"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span className="ui-grow"><small>Remember this for next time?</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveRule(r).then(ok=>{if(ok)setLearned(l=>l.filter(x=>x!==r))})}>Save rule</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="No thanks" onClick={()=>setLearned(l=>l.filter(x=>x!==r))}><X size={15}/></button></div>)}
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
-   {tab==='failed'?(failed.length?failed.map((f,i)=><div key={i} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
+   {tab==='rejected'?(rejected.length?rejected.map((r,i)=><div key={r.id} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
+     <span className="ui-icon-badge" style={{background:'var(--line)',color:'var(--muted)'}}><X size={14}/></span>
+     <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500}}>{r.name}</span><span className="ui-small ui-muted">{[r.detail,r.reason].filter(Boolean).join(' · ')}</span></span>
+    </div></div>):<div className="ui-empty">Nothing rejected.</div>)
+   :tab==='failed'?(failed.length?failed.map((f,i)=><div key={i} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
      <span className="ui-icon-badge" style={{background:'var(--danger-soft)',color:'#b3321f'}}>!</span>
      <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500}}>{f.name}</span><span className="ui-small ui-muted">{f.reason}</span></span>
      <button className="ui-btn ui-btn--sm" onClick={()=>fileRef.current?.click()}>Upload again</button>
@@ -144,7 +153,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={async()=>{setProblem('');try{await approveReview(r.id,true)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}}).then(res=>{const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])})}
+     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}}).then(res=>{const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])}).catch(e=>setProblem(e instanceof Error?e.message:'Could not send the answer.'))}
      onSaveRule={saveRule}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
     />)
@@ -157,6 +166,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<unknown>;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
+ const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState('')
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -223,10 +233,16 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">
-      {!item.exception&&<button className="ui-btn ui-btn--dark" disabled={approving} onClick={()=>{setApproving(true);void onApprove().finally(()=>setApproving(false))}}>Approve</button>}
+      <button className="ui-btn ui-btn--dark" disabled={approving||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>{setApproving(true);void onApprove().finally(()=>setApproving(false))}}>Approve</button>
+      <button className="ui-btn ui-btn--sm" disabled={approving} onClick={()=>setRejecting(r=>!r)}>Reject</button>
       <button className="ui-btn ui-btn--sm" onClick={onReview}>Full review</button>
       {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
      </div>
+     {rejecting&&<div className="ui-row ui-reject">
+      <span className="ui-small ui-muted">Why?</span>
+      {['Duplicate','Wrong company','Not a bill or receipt','Personal expense'].map(r=><button key={r} className="ui-btn ui-btn--soft ui-btn--sm" disabled={approving} onClick={()=>{setApproving(true);void onReject(r).finally(()=>{setApproving(false);setRejecting(false)})}}>{r}</button>)}
+      <form className="ui-row" onSubmit={e=>{e.preventDefault();const r=why.trim();if(!r)return;setApproving(true);void onReject(r).finally(()=>{setApproving(false);setRejecting(false);setWhy('')})}}><input className="ui-input" style={{width:170}} value={why} onChange={e=>setWhy(e.target.value)} placeholder="Other reason" aria-label="Other reason"/></form>
+     </div>}
     </>}
    </div>
   </div>}

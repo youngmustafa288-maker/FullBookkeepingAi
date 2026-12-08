@@ -26,18 +26,18 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string},withHistory=true,replaces='')=>{
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string},withHistory=true,replaces='',toChat=false)=>{
   // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
   const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
   const result=response.result
   if(!result||typeof result.message!=='string')throw Error('The AI returned an incomplete answer. Nothing was saved.')
-  push({role:'assistant',content:result.message})
+  if(toChat)push({role:'assistant',content:result.message})
   const hasActions=Array.isArray(result.actions)&&result.actions.length>0
   const hasWork=hasActions||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
   // Only a real document (or real proposed entries) becomes a review card. A chat reply with nothing to review stays in the chat.
   if(hasWork&&(source?.evidence||hasActions)){
-   await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},source)
+   await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},{...(source||{}),replaces})
    if(replaces)await rejectReview(replaces,'Replaced after your answer.').catch(()=>{})
   }
   return result as Record<string,unknown>
@@ -61,7 +61,6 @@ export function ProcessorProvider({children}:{children:ReactNode}){
     const ready=await readyForUpload(file)
     const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
     sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
-    push({role:'user',content:`Uploaded ${file.name}.`})
     if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
     const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note},false)
     mark(i,describe(result))
@@ -83,14 +82,15 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const send=async(text:string,task='auto',extra?:unknown)=>{
   if(busy.current||!text.trim())return undefined
   busy.current=true;setProcessing(true);setStage('Thinking')
-  push({role:'user',content:text.trim()})
+  const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string}}|undefined)?.answering_case
+  // Answers typed on a document card stay on the card; only the chat box talks in the chat.
+  if(!answering)push({role:'user',content:text.trim()})
   try{
-   const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string}}|undefined)?.answering_case
    // An answer to one card is about that file only: no other files or earlier chat go with it.
    if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||''}:undefined,false,answering.id)
-   return await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})
+   return await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})},undefined,true,'',true)
   }
-  catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
+  catch(e){if(answering)throw e;push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
  return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>
