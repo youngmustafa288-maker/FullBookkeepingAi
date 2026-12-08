@@ -19,6 +19,8 @@ import type {PageId,ReviewItem} from '../types'
 type Tab='needs'|'ready'|'failed'|'done'|'rejected'
 /** Drops markdown stars and extra blank lines from AI text. */
 const clean=(t='')=>t.replace(/\*\*/g,'').replace(/\n{3,}/g,'\n\n').trim()
+/** "2026-12-08" → "8 Dec" (with the year when it isn't this year). */
+const shortDate=(d='')=>{const m=d.match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return '';const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m[2])-1];return `${Number(m[3])} ${mon}${m[1]===String(new Date().getFullYear())?'':` ${m[1]}`}`}
 const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' '}${Number(amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
 
 function useCountUp(target:number){
@@ -184,12 +186,12 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const notes=[...(item.missing||[]),...(item.missing?.length?[]:(item.warning?[item.warning]:[]))].map(clean).filter(Boolean).slice(0,3)
  return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
   <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
-   <span className="ui-icon-badge">{(item.party||'?')[0].toUpperCase()}</span>
+   <span className="ui-icon-badge">{(title||'?')[0].toUpperCase()}</span>
    <span style={{flex:1,minWidth:0}}>
-    <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.party}</span>
+    <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{title}</span>
     <span style={{display:'block',fontSize:13,color:'var(--muted)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{fontWeight:500,color:'var(--ink)'}}>{singularFor(item.kind)}</b> · {issue}</span>
    </span>
-   <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:76,textAlign:'right'}}>{item.date?.slice(5)||''}</span>
+   <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:76,textAlign:'right'}}>{shortDate(item.date)}</span>
    <span className="ui-mono" style={{fontSize:14,flex:'none',width:120,textAlign:'right'}}>{item.amount?money(item.amount,item.currency):''}</span>
    <span className={`ui-dot ${item.exception&&!done?'ui-dot--accent ui-pulse':''}`} style={{marginLeft:8}} aria-label={status}/>
   </button>
