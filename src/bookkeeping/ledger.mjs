@@ -20,7 +20,13 @@ export function parseChart(markdown = '') {
     if (accounts.has(code)) throw Error(`Duplicate GL account code ${code} in the approved chart.`)
     accounts.set(code, { code, name, type, active })
   }
-  return accounts
+  // Keep the chart in account-number order, however messy the upload was (2, 10, 100, 1000 ...).
+  return new Map([...accounts.entries()].sort((a, b) => byCode(a[0], b[0])))
+}
+
+/** Sorts GL codes by number, so 2000 comes before 10000 and 4577 sits between 4000 and 5000. */
+export function byCode(a = '', b = '') {
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
 }
 
 function nonEmpty(value, label, limit = 200) {
@@ -90,7 +96,7 @@ export function trialBalance(state, asOf = '9999-12-31', currency = 'MYR') {
       balances.set(line.code, existing)
     }
   }
-  const rows = [...balances.values()].sort((a, b) => a.code.localeCompare(b.code)).map(a => ({ code: a.code, name: a.name, type: a.type, debit: Math.max(0, a.net), credit: Math.max(0, -a.net) }))
+  const rows = [...balances.values()].sort((a, b) => byCode(a.code, b.code)).map(a => ({ code: a.code, name: a.name, type: a.type, debit: Math.max(0, a.net), credit: Math.max(0, -a.net) }))
   const debitTotal = rows.reduce((total, row) => total + row.debit, 0)
   const creditTotal = rows.reduce((total, row) => total + row.credit, 0)
   if (debitTotal !== creditTotal) throw Error('Internal journal trial balance is out of balance.')

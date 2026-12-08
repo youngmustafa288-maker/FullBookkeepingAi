@@ -3,6 +3,8 @@
  * All money is integer minor units; statement rows preserve signed contra balances.
  * An opening journal represents brought-forward balances, not period activity.
  */
+import { byCode } from './ledger.mjs'
+
 const ACCOUNT_TYPES = new Set(['Asset', 'Liability', 'Equity', 'Revenue', 'Expense'])
 
 const checkDate = (value, label) => {
@@ -34,7 +36,7 @@ function collect(state, currency, through, from = null) {
       balances.set(line.code, previous)
     }
   }
-  return {rows:[...balances.values()].sort((a,b)=>a.code.localeCompare(b.code)),journalCount}
+  return {rows:[...balances.values()].sort((a,b)=>byCode(a.code,b.code)),journalCount}
 }
 
 /** Completeness warning, never a statutory certification. */
