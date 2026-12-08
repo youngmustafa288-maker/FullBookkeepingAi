@@ -109,13 +109,17 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
    assert(c.reviewed===true,'Open full review and explicitly confirm the proposed journal before approval.');
    const issues=journalProposalIssues(s,actions,caseId,minor);assert(issues.length===0,issues[0]||'Correct the proposed journal before approval.');
   }
+  const skipped=[];
   for(let i=0;i<actions.length;i++){
    const a=actions[i],payload=resolveActionReferences(a.payload,caseId,i),actionId=`${caseId}:action:${i}`;
    if(a.type==='document')payload.evidence=payload.evidence||evidence;
+   // A payment linked to an invoice that isn't in the books yet (e.g. last month's invoice) is still recorded;
+   // it stays unallocated and can be matched once that invoice is approved.
+   if(a.type==='allocate'){try{s=applyAction(s,{id:actionId,type:a.type,payload},actor,now)}catch(e){skipped.push(e instanceof Error?e.message:String(e))}continue}
    s=applyAction(s,{id:actionId,type:a.type,payload},actor,now);
    if(a.type==='document')s=applyAction(s,{id:`${actionId}:approved`,type:'approve',payload:{documentId:actionId}},actor,now);
   }
-  const saved=s.cases.find(c=>c.id===caseId);saved.status='approved';saved.approvedBy=actor;saved.approvedAt=now;
+  const saved=s.cases.find(c=>c.id===caseId);saved.status='approved';if(skipped.length)saved.unallocated=skipped;saved.approvedBy=actor;saved.approvedAt=now;
   s.revision=previous.revision;
  } else if(type==='document') {
   assert(financialKinds.includes(p.kind),'Unsupported document type.');
