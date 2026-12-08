@@ -21,7 +21,7 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
  const client=clients.find(c=>c.id===activeClientId)
  const currency=client?.currency||'MYR'
  const fileRef=useRef<HTMLInputElement>(null)
- const [drag,setDrag]=useState(false),[showDetail,setShowDetail]=useState(false),[problem,setProblem]=useState('')
+ const [drag,setDrag]=useState(false),[problem,setProblem]=useState('')
 
  const recs=useMemo(()=>bankReconciliations(state,'9999-12-31',currency).sort((a,b)=>b.endDate.localeCompare(a.endDate)),[state,currency])
  const latest=recs[0]
@@ -30,7 +30,6 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
 
  const matchedIds=new Set(state.matches.map(m=>m.bankId))
  const open=state.bankRows.filter(r=>!matchedIds.has(r.id)).sort((a,b)=>a.date.localeCompare(b.date)).map(row=>({row,found:candidates(state,row)[0]}))
- const matchedCount=state.bankRows.length-open.length
  const match=async(bankId:string,documentId:string)=>{setProblem('');try{await act('bank-match',{bankId,documentId,reviewNote:'AI suggested: same account, amount and date range.'})}catch(e){setProblem(e instanceof Error?e.message:'Could not match.')}}
  const askAi=(row:{date:string;amount:number;reference:string;account:string;currency:string})=>{setProblem('');void send(`This bank line has no matching receipt or payment: ${row.date}, ${row.reference||'no description'}, ${row.amount<0?'money out':'money in'} ${rm(Math.abs(row.amount),row.currency)} on ${row.account}. What is it likely to be (bank charge, transfer, missing receipt)? Suggest the entry.`,'bank-reconciliation').catch(e=>setProblem(e instanceof Error?e.message:'AI could not answer.'))}
  const drop=(files:FileList|null)=>{if(files?.length)void upload(files,'bank-reconciliation')}
@@ -144,8 +143,7 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
     </div>)}
     {!open.length&&<div className="ui-empty">Every statement line is matched.</div>}
    </div>
-   <div className="ui-spread"><span className="ui-hint">{matchedCount} line{matchedCount===1?'':'s'} matched</span><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setShowDetail(v=>!v)}>{showDetail?'Hide':'Show'} full statement table</button></div>
-   {showDetail&&<BankStatementTable currency={currency}/>}
+   <BankStatementTable currency={currency}/>
   </>}
  </div>
 }

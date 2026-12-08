@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react'
+import {useMemo,useRef,useState,type ReactNode} from 'react'
 import {Download,FilePlus2,Plus,Search,Trash2,X} from 'lucide-react'
 import {toBlob} from '../lib/exporters'
 import {saveBlob} from '../lib/zip'
@@ -9,7 +9,9 @@ type Row=Record<string,string>
  * Spreadsheet-style view of a client list, with Excel download.
  * With onSave it becomes editable: change cells, add or remove rows, or add rows from another file.
  */
-export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices}:{title:string;columns:string[];rows:Row[];fileName:string;onClose:()=>void;onSave?:(rows:Row[])=>Promise<boolean>;choices?:Record<string,string[]>}){
+export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices,right=[],cell,subtitle}:{title:string;columns:string[];rows:Row[];fileName:string;onClose:()=>void;onSave?:(rows:Row[])=>Promise<boolean>;choices?:Record<string,string[]>;
+ /** Columns to right-align (amounts). */right?:string[];
+ /** Read-only views: draw a cell yourself (e.g. a link); return undefined for the plain text. */cell?:(row:Row,column:string)=>ReactNode|undefined;subtitle?:string}){
  const [list,setList]=useState<Row[]>(()=>rows.map(r=>({...r})))
  const [q,setQ]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[dirty,setDirty]=useState(false)
  const fileRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLDivElement>(null)
@@ -39,14 +41,14 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices}:
   try{if(onSave&&await onSave(clean)){setList(clean);setDirty(false);setNote('Saved.');return true}}finally{setBusy(false)}
   return false
  }
- const download=async()=>{setBusy(true);try{saveBlob(await toBlob({name:fileName,format:'xlsx',columns,rows:list,documentIds:[],journalIds:[]}),`${fileName}.xlsx`)}catch{saveBlob(await toBlob({name:fileName,format:'csv',columns,rows:list,documentIds:[],journalIds:[]}),`${fileName}.csv`)}finally{setBusy(false)}}
+ const download=async()=>{setBusy(true);const plain=list.map(r=>Object.fromEntries(columns.map(c=>[c,r[c]??''])));try{saveBlob(await toBlob({name:fileName,format:'xlsx',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.xlsx`)}catch{saveBlob(await toBlob({name:fileName,format:'csv',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.csv`)}finally{setBusy(false)}}
  const [asking,setAsking]=useState(false)
  const close=()=>{if(dirty){setAsking(true);return}onClose()}
 
  return <div className="ui-overlay" onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <div className="ui-card ui-viewer ui-listview" role="dialog" aria-label={title}>
    <div className="ui-spread">
-    <div><strong>{title}</strong><small className="ui-hint" style={{display:'block'}}>{list.length} row{list.length===1?'':'s'}{dirty?' · not saved':''}</small></div>
+    <div><strong>{title}</strong><small className="ui-hint" style={{display:'block'}}>{subtitle||`${list.length} row${list.length===1?'':'s'}`}{dirty?' · not saved':''}</small></div>
     <div className="ui-row">
      <label className="ui-search"><Search size={16}/><input className="ui-input" placeholder="Search" value={q} onChange={e=>setQ(e.target.value)}/></label>
      <button className="ui-btn ui-btn--ghost ui-btn--sm" disabled={busy||!list.length} onClick={download}><Download size={14}/>Excel</button>
@@ -62,9 +64,9 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices}:
     </div>
    </div>}
    <div className="ui-viewer__body ui-listview__body" ref={bodyRef}>
-    <table className={`ui-table ui-sheet${editable?' ui-sheet--edit':''}`}><thead><tr><th>#</th>{columns.map(c=><th key={c}>{c}</th>)}{editable&&<th/>}</tr></thead>
-     <tbody>{shown.slice(0,2000).map(({r,i})=><tr key={i}><td>{i+1}</td>{columns.map(c=><td key={c} className={c==='Code'?'ui-mono':''}>
-      {!editable?r[c]:choices?.[c]?<select value={r[c]||''} onChange={e=>change(i,c,e.target.value)}>{!choices[c].includes(r[c])&&<option value={r[c]}>{r[c]||'Choose'}</option>}{choices[c].map(o=><option key={o}>{o}</option>)}</select>
+    <table className={`ui-table ui-sheet${editable?' ui-sheet--edit':''}`}><thead><tr><th>#</th>{columns.map(c=><th key={c} style={right.includes(c)?{textAlign:'right'}:undefined}>{c}</th>)}{editable&&<th/>}</tr></thead>
+     <tbody>{shown.slice(0,2000).map(({r,i})=><tr key={i}><td>{i+1}</td>{columns.map(c=><td key={c} className={c==='Code'||right.includes(c)?'ui-mono':''} style={right.includes(c)?{textAlign:'right'}:undefined}>
+      {!editable?(cell?.(r,c)??r[c]):choices?.[c]?<select value={r[c]||''} onChange={e=>change(i,c,e.target.value)}>{!choices[c].includes(r[c])&&<option value={r[c]}>{r[c]||'Choose'}</option>}{choices[c].map(o=><option key={o}>{o}</option>)}</select>
       :<input value={r[c]||''} onChange={e=>change(i,c,e.target.value)} placeholder={c==='Code'?'Code':c} aria-label={`${c} row ${i+1}`}/>}
      </td>)}{editable&&<td className="ui-sheet__del"><button aria-label={`Remove row ${i+1}`} onClick={()=>remove(i)}><Trash2 size={14}/></button></td>}</tr>)}</tbody></table>
     {!shown.length&&<div className="ui-empty">{q?'Nothing matches.':'No rows yet. Add one below.'}</div>}
