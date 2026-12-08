@@ -20,6 +20,9 @@ export function writeSetting(text:string,key:string,value:string){
  return lines.join('\n').replace(/^\n+/,'')
 }
 
+/** Most rules a client can have, so the AI's instructions stay short. */
+export const MAX_RULES=30
+
 /** Rules live under a "## Rules" heading in the policies text, one bullet each. */
 export function readRules(policies:string){
  const lines=policies.split(/\r?\n/),start=lines.findIndex(l=>/^##\s+Rules\b/i.test(l))

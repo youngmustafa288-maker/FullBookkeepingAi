@@ -12,7 +12,7 @@ export interface Batch{id:number;files:BatchFile[];done:boolean;stopping?:boolea
 interface Value{
  messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
  upload:(files:FileList|File[],task?:string,note?:string)=>Promise<void>
- send:(text:string,task?:string,extra?:unknown)=>Promise<void>
+ send:(text:string,task?:string,extra?:unknown)=>Promise<Record<string,unknown>|undefined>
  clearFailed:()=>void
  batch:Batch|null;clearBatch:()=>void;stop:()=>void
 }
@@ -80,16 +80,16 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   }finally{busy.current=false;setProcessing(false);setStage('');setProgress(100);setBatch(b=>b&&{...b,done:true,stopping:false})}
  }
  const send=async(text:string,task='auto',extra?:unknown)=>{
-  if(busy.current||!text.trim())return
+  if(busy.current||!text.trim())return undefined
   busy.current=true;setProcessing(true);setStage('Thinking')
   push({role:'user',content:text.trim()})
   try{
    const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string}}|undefined)?.answering_case
    // An answer to one card is about that file only: no other files or earlier chat go with it.
-   if(answering)await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||''}:undefined,false,answering.id)
-   else await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})
+   if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||''}:undefined,false,answering.id)
+   return await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})})
   }
-  catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'})}
+  catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
  return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>

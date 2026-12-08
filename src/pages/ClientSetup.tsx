@@ -6,7 +6,7 @@ import {parseChart} from '../bookkeeping/ledger.mjs'
 import {OpeningUpload} from '../components/OpeningUpload'
 import {AiMark} from '../components/AiButton'
 import {ListViewer} from '../components/ListViewer'
-import {readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
+import {MAX_RULES,readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
 import {partyList} from '../lib/exporters'
 import {exportGuides} from '../lib/exportGuides'
 import {setupKindFromName,takeSetupFiles} from '../lib/setupFiles'
@@ -211,9 +211,10 @@ export function ClientSetup(){
    {open==='rules'&&<div data-item="rules" className="ui-check-item__body">
    <div className="ui-filelist">{rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" disabled={busy} onClick={()=>setRules(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button></div>)}
     {!rules.length&&<div className="ui-empty">No rules yet.</div>}</div>
-   <form className="ui-row" onSubmit={e=>{e.preventDefault();if(rule.trim()){void setRules([...rules,rule.trim()]);setRule('')}}}>
+   {rules.length>=MAX_RULES&&<p className="ui-hint">{MAX_RULES} rules is the limit. Remove one to add another.</p>}
+   <form className="ui-row" onSubmit={e=>{e.preventDefault();if(rule.trim()&&rules.length<MAX_RULES){void setRules([...rules,rule.trim()]);setRule('')}}}>
     <input className="ui-input ui-grow" value={rule} onChange={e=>setRule(e.target.value)} placeholder="e.g. Petty cash top-ups go to 1050 Petty cash"/>
-    <button className="ui-btn ui-btn--soft" disabled={busy||!rule.trim()}><Plus size={15}/>Add rule</button>
+    <button className="ui-btn ui-btn--soft" disabled={busy||!rule.trim()||rules.length>=MAX_RULES}><Plus size={15}/>Add rule</button>
    </form>
    </div>}
 

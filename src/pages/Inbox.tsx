@@ -12,7 +12,7 @@ import {routeFiles} from '../lib/setupFiles'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
-import {readRules,writeRules} from '../lib/clientSettings'
+import {MAX_RULES,readRules,writeRules} from '../lib/clientSettings'
 import {parseChart} from '../bookkeeping/ledger.mjs'
 import type {PageId,ReviewItem} from '../types'
 
@@ -41,6 +41,10 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const fileRef=useRef<HTMLInputElement>(null),cameraRef=useRef<HTMLInputElement>(null)
  // Files wait here so the user can add a note before AI reads them.
  const [staged,setStaged]=useState<File[]>([]),[note,setNote]=useState('')
+ // Rules the AI learned from the user's answers, waiting for a yes.
+ const [learned,setLearned]=useState<string[]>([])
+ const rules=readRules(state.contexts.policies)
+ const saveRule=async(rule:string)=>{setProblem('');try{if(rules.includes(rule))return true;if(rules.length>=MAX_RULES)throw Error(`You have ${MAX_RULES} rules. Remove one in Client setup first.`);await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])});return true}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.');return false}}
 
  const exported=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
  const rows=useMemo(()=>reviews.filter(r=>r.clientId===activeClientId).map(r=>{
@@ -127,6 +131,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   </div>
 
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
+  {learned.map(r=><div key={r} className="ui-learned ui-rise"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span className="ui-grow"><small>Remember this for next time?</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveRule(r).then(ok=>{if(ok)setLearned(l=>l.filter(x=>x!==r))})}>Save rule</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="No thanks" onClick={()=>setLearned(l=>l.filter(x=>x!==r))}><X size={15}/></button></div>)}
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
    {tab==='failed'?(failed.length?failed.map((f,i)=><div key={i} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
@@ -139,9 +144,9 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={async()=>{setProblem('');try{await approveReview(r.id,true)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}})}
-     onSaveRule={async rule=>{setProblem('');try{const rules=readRules(state.contexts.policies);if(!rules.includes(rule))await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])})}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.')}}}
-     busy={busy||processing} chart={state.contexts.glCodes} rules={readRules(state.contexts.policies)}
+     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}}).then(res=>{const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])})}
+     onSaveRule={saveRule}
+     busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
     />)
    :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
   </div>
@@ -149,7 +154,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<void>;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<unknown>;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])

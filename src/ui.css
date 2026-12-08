@@ -637,3 +637,7 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-pdfpages__page { display: block; width: 100%; height: auto; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(11,12,14,.08); }
 .ui-preview--doc .ui-pdfpages { max-height: 460px; border-radius: 10px; }
 .ui-review__frame .ui-pdfpages, .ui-viewer__body .ui-pdfpages { align-self: stretch; padding: 8px; }
+
+/* Rule the AI learned from an answer, waiting for a yes */
+.ui-learned { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(31,45,230,.35); font-size: 14px; }
+.ui-learned small { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
