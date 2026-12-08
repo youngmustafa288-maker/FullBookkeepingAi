@@ -6,7 +6,10 @@ import {AiMark} from '../components/AiButton'
 import {DocViewer} from '../components/DocViewer'
 import {labelFor,kindOrder} from '../lib/docTypes'
 import {readSetting,rm,softwareName,softwares,writeSetting} from '../lib/clientSettings'
-import {planExport,toBlob,type ExportFile} from '../lib/exporters'
+import {planExport,partyList,toBlob,type ExportFile,type ExportIssue} from '../lib/exporters'
+import {partyTable} from '../lib/listImport'
+import {readSection,writeSection} from '../lib/clientSettings'
+import {ListViewer} from '../components/ListViewer'
 import {makeZip,saveBlob} from '../lib/zip'
 import type {PageId} from '../types'
 
@@ -113,7 +116,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
     <h2 className="ui-h2"><b>4</b>Files for {softwareName(software)}</h2>
     {!plan.confirmed&&<p className="ui-hint">Do one test import first and check the columns match your {softwareName(software)} template.</p>}
     <div className="ui-filelist">{plan.files.map(f=><FileRow key={f.name} f={f} open={open===f.name} toggle={()=>setOpen(open===f.name?'':f.name)}/>)}</div>
-    {warns.map(w=><div key={w.id} className="ui-alert ui-alert--info">{w.text}</div>)}
+    {warns.map(w=>/^(sup|cus)-/.test(w.id)?<PartyFix key={w.id} issue={w}/>:<div key={w.id} className="ui-alert ui-alert--info">{w.text}</div>)}
     {blocks.length>0&&<div className="ui-alert">Left out until they have a journal: {blocks.map(b=>b.text.split(' has no journal')[0]).join(', ')}.</div>}
     {problem&&problem!==bookError&&<div className="ui-alert">{problem}</div>}
     <div className="ui-row"><button className="ui-btn ui-btn--primary ui-btn--lg" disabled={working||busy} onClick={generate}><Download size={17}/>{working?'Preparing…':`Export to ${softwareName(software)}`}</button></div>
@@ -131,14 +134,43 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
 }
 
 function FileRow({f,open,toggle}:{f:ExportFile;open:boolean;toggle:()=>void}){
- return <div className={`ui-exportfile${open?' open':''}`}>
+ const rows=f.rows.map(r=>Object.fromEntries(f.columns.map(c=>[c,String(r[c]??'')])))
+ return <div className="ui-exportfile">
   <button className="ui-file" onClick={toggle}>
    <div className="ui-file__icon">{f.format.toUpperCase()}</div>
    <div className="ui-file__main"><strong className="ui-mono">{f.name}</strong><small>{f.rows.length} row{f.rows.length===1?'':'s'} · {f.columns.length} columns</small></div>
-   <span/><span className="ui-tag">{open?'Hide':'Preview'}</span><span/>
+   <span/><span className="ui-tag">Preview</span><span/>
   </button>
-  {open&&<div className="ui-scroll"><table className="ui-table"><thead><tr>{f.columns.map(c=><th key={c}>{c}</th>)}</tr></thead>
-   <tbody>{f.rows.slice(0,10).map((r,i)=><tr key={i}>{f.columns.map(c=><td key={c}>{String(r[c]??'')}</td>)}</tr>)}</tbody></table>
-   {f.rows.length>10&&<p className="ui-hint">+{f.rows.length-10} more rows</p>}</div>}
+  {open&&<ListViewer title={f.name} subtitle={`${f.rows.length} row${f.rows.length===1?'':'s'} · as it will be exported`} columns={f.columns} rows={rows} right={f.columns.filter(c=>/amount|debit|credit|total|tax|price/i.test(c))} fileName={f.name.replace(/\.[a-z]+$/i,'')} onClose={toggle}/>}
+ </div>
+}
+
+/** "X is not in the supplier list": add it with the code the client uses in their software. */
+function PartyFix({issue}:{issue:ExportIssue}){
+ const {state,act,busy}=useBookkeeping()
+ const supplier=issue.id.startsWith('sup-'),heading=supplier?'Suppliers':'Customers'
+ const name=issue.id.replace(/^(sup|cus)-/,'')
+ const list=partyList(state.contexts.vendors,heading)
+ const next=()=>{const prefix=supplier?'S':'C';let n=list.size+1;const codes=new Set(list.values());while(codes.has(`${prefix}${String(n).padStart(3,'0')}`))n++;return `${prefix}${String(n).padStart(3,'0')}`}
+ const [editing,setEditing]=useState(false),[code,setCode]=useState(next),[err,setErr]=useState('')
+ const save=async()=>{
+  setErr('')
+  try{
+   // Add one row to the list as saved (names keep their own spelling).
+   const section=readSection(state.contexts.vendors,heading).trim()
+   const row=`| ${code.trim().replace(/\|/g,'/')} | ${name.replace(/\|/g,'/')} |`
+   await act('context',{slot:'vendors',content:writeSection(state.contexts.vendors,heading,section?`${section}\n${row}`:partyTable([{code:code.trim(),name}]))})
+  }catch(e){setErr(e instanceof Error?e.message:'Could not save.')}
+ }
+ return <div className="ui-alert ui-alert--info" style={{display:'grid',gap:8}}>
+  <div className="ui-spread" style={{gap:8,flexWrap:'wrap'}}><span>{issue.text}</span>
+   {!editing&&<button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setEditing(true)}>Add to {supplier?'supplier':'customer'} list</button>}</div>
+  {editing&&<div className="ui-row" style={{gap:8,flexWrap:'wrap',alignItems:'end'}}>
+   <label className="ui-field" style={{width:200}}>Code in your software<input className="ui-input" value={code} onChange={e=>setCode(e.target.value)} placeholder="e.g. 400-K001"/></label>
+   <span className="ui-hint" style={{paddingBottom:10}}>for <b>{name}</b></span>
+   <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy||!code.trim()} onClick={()=>void save()}>Save</button>
+   <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setEditing(false)}>Cancel</button>
+  </div>}
+  {err&&<div className="ui-card-error">{err}</div>}
  </div>
 }
