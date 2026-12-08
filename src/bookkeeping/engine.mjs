@@ -49,6 +49,9 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
  if(!['context','close-schedule','reopen','close','reject','stage-case','edit-case','reject-case','control-map','schedule','export'].includes(type)) { date(effective); assert(!s.closedThrough||effective>s.closedThrough,'This period is closed. Reopen it with a reason first.'); }
  if(type==='stage-case') {
   const actions=validateCaseActions(p.actions||[]);
+  // The uploaded file is the evidence for every entry in the proposal when the AI left it out.
+  const caseEvidence=String(p.evidence||'').slice(0,2000);
+  if(caseEvidence)for(const a of actions)if(['document','journal'].includes(a.type)&&a.payload&&!String(a.payload.evidence||'').trim())a.payload={...a.payload,evidence:caseEvidence};
   const fields=p.fields&&typeof p.fields==='object'?p.fields:{};
   const proposalIssues=journalProposalIssues(s,actions,id,minor);
   s.cases.push({id,proposalIssues,reviewNote:'',workflow:['receipt','invoice','purchase-expenses','sales-collections','claims-petty-cash','payroll-inputs','bank-reconciliation','reporting'].includes(p.workflow)?p.workflow:'purchase-expenses',message:String(p.message||''),actions,fields:structuredClone(fields),warnings:Array.isArray(p.warnings)?p.warnings.map(String):[],missing:Array.isArray(p.missing)?p.missing.map(String):[],blocked:Boolean(p.blocked)||!actions.length||(Array.isArray(p.missing)&&p.missing.length>0)||proposalIssues.length>0,reviewed:false,status:'pending',confidence:typeof p.confidence==='number'?Math.min(100,Math.max(0,p.confidence)):null,evidence:String(p.evidence||''),filename:String(p.filename||'Chat proposal'),mimeType:String(p.mimeType||''),queuedAt:now});
@@ -116,7 +119,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   const skipped=[];
   for(let i=0;i<actions.length;i++){
    const a=actions[i],payload=resolveActionReferences(a.payload,caseId,i),actionId=`${caseId}:action:${i}`;
-   if(a.type==='document')payload.evidence=payload.evidence||evidence;
+   if(['document','journal'].includes(a.type))payload.evidence=payload.evidence||evidence;
    // A payment linked to an invoice that isn't in the books yet (e.g. last month's invoice) is still recorded;
    // it stays unallocated and can be matched once that invoice is approved.
    if(a.type==='allocate'){try{s=applyAction(s,{id:actionId,type:a.type,payload},actor,now)}catch(e){skipped.push(e instanceof Error?e.message:String(e))}continue}

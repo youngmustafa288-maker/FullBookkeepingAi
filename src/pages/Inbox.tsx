@@ -21,6 +21,12 @@ type Tab='needs'|'ready'|'failed'|'done'|'rejected'
 const clean=(t='')=>t.replace(/\*\*/g,'').replace(/\n{3,}/g,'\n\n').trim()
 /** "2026-12-08" → "8 Dec" (with the year when it isn't this year). */
 const shortDate=(d='')=>{const m=d.match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return '';const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m[2])-1];return `${Number(m[3])} ${mon}${m[1]===String(new Date().getFullYear())?'':` ${m[1]}`}`}
+/** When the card came in: "6:03pm" today, else "8 Dec, 6:03pm" (with the year if it isn't this year). */
+const whenAdded=(iso='')=>{const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const now=new Date()
+ let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12
+ const time=`${h}:${String(d.getMinutes()).padStart(2,'0')}${ap}`
+ if(d.toDateString()===now.toDateString())return `Today, ${time}`
+ return `${shortDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)}, ${time}`}
 const money=(amount:number,currency='MYR')=>`${currency==='MYR'?'RM':currency+' '}${Number(amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
 
 function useCountUp(target:number){
@@ -38,11 +44,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
  const {upload,recheck,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
- const [checking,setChecking]=useState<string[]>([])
+ const [checking,setChecking]=useState<string[]>([]),[cardErrors,setCardErrors]=useState<Record<string,string>>({})
  const checkAgain=(items:ReviewItem[])=>{
-  setProblem('');const list=items.filter(r=>r.evidence),ids=list.map(r=>r.id)
+  setProblem('');setCardErrors(e=>{const n={...e};for(const r of items)delete n[r.id];return n});const list=items.filter(r=>r.evidence),ids=list.map(r=>r.id)
   setChecking(c=>[...c,...ids])
-  void recheck(list.map(r=>({id:r.id,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}))).catch(e=>setProblem(e instanceof Error?e.message:'Could not check again.')).finally(()=>setChecking(c=>c.filter(id=>!ids.includes(id))))
+  void recheck(list.map(r=>({id:r.id,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}))).catch(e=>{const m=e instanceof Error?e.message:'Could not check again.';if(items.length===1)setCardErrors(x=>({...x,[items[0].id]:m}));else setProblem(m)}).finally(()=>setChecking(c=>c.filter(id=>!ids.includes(id))))
  }
  const client=clients.find(c=>c.id===activeClientId)!
  const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
@@ -160,11 +166,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
    :shown.length?shown.map((r,i)=><InboxRow key={r.id} item={r} index={i} open={open===r.id} done={tab==='done'} exported={exported.has(r.id)}
      onToggle={()=>setOpen(o=>o===r.id?'':r.id)}
      onReview={()=>setDrawer(r)}
-     onApprove={async()=>{setProblem('');try{await approveReview(r.id,true)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
-     onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res){setProblem('AI is still busy with other files. Send your answer again in a moment.');return}const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])}).catch(e=>setProblem(e instanceof Error?e.message:'Could not send the answer.'))}
+     onApprove={()=>approveReview(r.id,true)}
+     onReject={reason=>rejectReview(r.id,reason)}
+     onReply={text=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('AI is still busy with other files. Send your answer again in a moment.');const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])})}
      onSaveRule={saveRule}
-     onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)}
+     onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} outsideError={cardErrors[r.id]||''}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
     />)
    :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
@@ -173,13 +179,16 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
  const title=item.party&&item.party!=='Bookkeeping case'?item.party:(item.filename||'').replace(/\.[a-z0-9]+$/i,'')||'Document'
  const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState(''),[sent,setSent]=useState('')
- const answer=(t:string)=>{setSent(t);setReply('');void onReply(t).finally(()=>setSent(''))}
+ const [err,setErr]=useState('')
+ // Errors show on the card they belong to, under its buttons.
+ const attempt=(f:()=>Promise<unknown>)=>{setErr('');setApproving(true);return f().catch(e=>setErr(e instanceof Error?e.message:'That did not work.')).finally(()=>setApproving(false))}
+ const answer=(t:string)=>{setErr('');setSent(t);setReply('');void onReply(t).catch(e=>setErr(e instanceof Error?e.message:'Could not send the answer.')).finally(()=>setSent(''))}
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -202,7 +211,8 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
     <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{title}</span>
     <span style={{display:'block',fontSize:13,color:'var(--muted)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{fontWeight:500,color:'var(--ink)'}}>{singularFor(item.kind)}</b> · {issue}</span>
    </span>
-   <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:76,textAlign:'right'}}>{shortDate(item.date)}</span>
+   {item.updated&&<span className="ui-updated">{item.updated==='answer'?'Updated after your answer':'AI checked again'}</span>}
+   <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:118,textAlign:'right'}} title={item.date?`Document date ${item.date}`:undefined}>{whenAdded(item.queuedAt)}</span>
    <span className="ui-mono" style={{fontSize:14,flex:'none',width:120,textAlign:'right'}}>{item.amount?money(item.amount,item.currency):''}</span>
    <span className={`ui-dot ${item.exception&&!done?'ui-dot--accent ui-pulse':''}`} style={{marginLeft:8}} aria-label={status}/>
   </button>
@@ -249,7 +259,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">
-      <button className="ui-btn ui-btn--dark" disabled={approving||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>{setApproving(true);void onApprove().finally(()=>setApproving(false))}}>Approve</button>
+      <button className="ui-btn ui-btn--dark" disabled={approving||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>void attempt(onApprove)}>Approve</button>
       <button className="ui-btn ui-btn--sm" disabled={approving} onClick={()=>setRejecting(r=>!r)}>Reject</button>
       <button className="ui-btn ui-btn--sm" onClick={onReview}>Full review</button>
       {item.exception&&item.evidence&&<button className="ui-btn ui-btn--sm" disabled={busy||checking} onClick={onRecheck} title="Read the file again with the current Client setup">{checking?<><Loader2 size={14} className="ui-spin"/>Checking…</>:'Check again'}</button>}
@@ -257,9 +267,10 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      </div>
      {rejecting&&<div className="ui-row ui-reject">
       <span className="ui-small ui-muted">Why?</span>
-      {['Duplicate','Wrong company','Not a bill or receipt','Personal expense'].map(r=><button key={r} className="ui-btn ui-btn--soft ui-btn--sm" disabled={approving} onClick={()=>{setApproving(true);void onReject(r).finally(()=>{setApproving(false);setRejecting(false)})}}>{r}</button>)}
-      <form className="ui-row" onSubmit={e=>{e.preventDefault();const r=why.trim();if(!r)return;setApproving(true);void onReject(r).finally(()=>{setApproving(false);setRejecting(false);setWhy('')})}}><input className="ui-input" style={{width:170}} value={why} onChange={e=>setWhy(e.target.value)} placeholder="Other reason" aria-label="Other reason"/></form>
+      {['Duplicate','Wrong company','Not a bill or receipt','Personal expense'].map(r=><button key={r} className="ui-btn ui-btn--soft ui-btn--sm" disabled={approving} onClick={()=>void attempt(()=>onReject(r)).then(()=>setRejecting(false))}>{r}</button>)}
+      <form className="ui-row" onSubmit={e=>{e.preventDefault();const r=why.trim();if(!r)return;void attempt(()=>onReject(r)).then(()=>{setRejecting(false);setWhy('')})}}><input className="ui-input" style={{width:170}} value={why} onChange={e=>setWhy(e.target.value)} placeholder="Other reason" aria-label="Other reason"/></form>
      </div>}
+     {(err||outsideError)&&<div className="ui-card-error" role="alert">{err||outsideError}</div>}
     </>}
    </div>
   </div>}

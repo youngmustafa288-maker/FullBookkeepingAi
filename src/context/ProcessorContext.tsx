@@ -39,7 +39,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   const hasWork=hasActions||(Array.isArray(result.missing_evidence)&&result.missing_evidence.length>0)||result.blocked
   // Only a real document (or real proposed entries) becomes a review card. A chat reply with nothing to review stays in the chat.
   if(hasWork&&(source?.evidence||hasActions)){
-   await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},{...(source||{}),replaces})
+   await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},{...(source||{}),replaces,how:replaces?((input as {answer?:string})?.answer?'answer':'recheck'):undefined})
    if(replaces)await rejectReview(replaces,'Replaced after your answer.').catch(()=>{})
   }
   // Read again (or answered) and nothing to post now, e.g. a purchase order kept as proof: close the old card with the AI's reason.

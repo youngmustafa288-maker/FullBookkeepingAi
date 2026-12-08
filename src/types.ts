@@ -71,6 +71,8 @@ export interface ReviewItem {
   thread?: {from:'ai'|'you';text:string}[]
   /** Ready answers to tap, from the AI. */
   options?: string[]
+  /** Set when the card was read again or redone after the user's answer. */
+  updated?: 'answer'|'recheck'
   id: string
   clientId: string
   workflow: Exclude<WorkflowId, 'reporting'>
