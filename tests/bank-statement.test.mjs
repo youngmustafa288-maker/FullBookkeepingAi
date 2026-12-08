@@ -57,3 +57,14 @@ test('reads Excel rows with whole-number amounts and ISO dates',()=>{
  const csvInts=csv.replace(/(\d)\.00/g,'$1')
  assert.deepEqual(parseStatement(csvInts).rows.map(x=>x.amount),[-50000,840000,220000])
 })
+
+test('statements are filed by account number, then bank name, and never mixed into one account',async()=>{
+ const {pickBankAccount}=await import('../server/bank-statement.mjs')
+ const one=[{code:'1020',name:'Bank - Seri Murni current account',type:'Asset'}]
+ const many=[{code:'1020',name:'Bank - Maybank 5140-7766-0021',type:'Asset'},{code:'1021',name:'Bank - Maybank 5140-9999-1234',type:'Asset'},{code:'1030',name:'Bank - CIMB current',type:'Asset'}]
+ assert.equal(pickBankAccount(one,'Bank Seri Murni Berhad','5140-7766-0021').code,'1020')
+ assert.match(pickBankAccount(one,'Other Bank','5140-0000-1111',{'1020':['5140-7766-0021']}).problem,/already has statements/)
+ assert.equal(pickBankAccount(many,'Maybank','5140-9999-1234').code,'1021')
+ assert.equal(pickBankAccount(many,'CIMB Bank Berhad','8000123').code,'1030')
+ assert.match(pickBankAccount(many,'Maybank','').problem,/doesn't match one bank account/)
+})

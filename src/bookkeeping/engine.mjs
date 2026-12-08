@@ -240,7 +240,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   p.rows.forEach((r,i)=>{date(r.date);assert(!s.closedThrough||r.date>s.closedThrough,'Statement includes a closed period.');assert(Number.isSafeInteger(r.amount)&&r.amount!==0,'Use nonzero signed integer minor units.');required(r.sourceId,'Statement row ID');assert(!s.bankRows.some(b=>b.account===account&&b.currency===currency&&b.sourceId===r.sourceId),'Duplicate statement row ID for this account.');total+=r.amount;assert(Number.isSafeInteger(total),'Statement balance exceeds supported precision.');s.bankRows.push({id:`${id}-${i}`,statementId:id,account,currency,sourceId:r.sourceId,date:r.date,amount:r.amount,reference:String(r.reference||'')});});
   assert(total===closing,'Statement opening balance plus movements does not equal closing balance.');
   const endDate=p.rows.reduce((d,r)=>r.date>d?r.date:d,'0000-00-00');
-  s.bankStatements.push({id,account,currency,opening,closing,endDate,rowCount:p.rows.length});
+  s.bankStatements.push({id,account,accountNo:String(p.accountNo||'').slice(0,40),currency,opening,closing,endDate,rowCount:p.rows.length});
   // A statement filed under a GL bank code (e.g. "1020") is linked to that code straight away.
   try{const gl=parseChart(s.contexts?.glCodes).get(account);s.controlAccounts=s.controlAccounts||{customer:'',supplier:'',banks:{}};s.controlAccounts.banks=s.controlAccounts.banks||{};if(gl&&gl.active&&gl.type==='Asset'&&!s.controlAccounts.banks[account]&&s.controlAccounts.customer!==account&&!Object.values(s.controlAccounts.banks).includes(account))s.controlAccounts.banks[account]=account}catch{/* chart not set up yet */}
  } else if(type==='bank-match') {

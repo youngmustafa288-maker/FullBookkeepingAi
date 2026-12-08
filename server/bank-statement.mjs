@@ -110,11 +110,30 @@ export function parseStatement(text){
  return {currency,opening:start,closing:prev,rows:out,warnings,accountNo,bank}
 }
 
-/** The chart's bank account for this statement: the only bank account, or the one named like the bank. */
-export function bankGlCode(chart,bankName){
+const digits=v=>String(v||'').replace(/\D/g,'')
+/**
+ * The chart's bank account for this statement, or the reason it can't be picked.
+ * 1. The account number printed on the statement, when the chart's account name holds it (all digits, or the last 4).
+ * 2. The bank's name, when only one bank account in the chart is named like it.
+ * 3. The chart's only bank account, unless a statement with a different account number is already filed there.
+ * filed: account numbers already imported per GL code.
+ */
+export function pickBankAccount(chart,bankName,accountNo='',filed={}){
  const banks=chart.filter(a=>a.type==='Asset'&&/bank/i.test(a.name))
- if(banks.length===1)return banks[0].code
- const words=String(bankName||'').toLowerCase().split(/\W+/).filter(w=>w.length>3&&!['bank','berhad','bhd'].includes(w))
- const hit=banks.filter(a=>words.some(w=>a.name.toLowerCase().includes(w)))
- return hit.length===1?hit[0].code:''
+ const label=[bankName,accountNo].filter(Boolean).join(' ')||'this bank'
+ if(!banks.length)return {code:'',problem:'There is no bank account in the chart of accounts. Add one (e.g. "1020 Bank - Maybank current account") in Client setup, then tap Check again.'}
+ const no=digits(accountNo)
+ if(no.length>=4){
+  const byNumber=banks.filter(a=>{const d=digits(a.name);return d.length>=4&&(d.includes(no)||no.endsWith(d)||d.endsWith(no.slice(-4)))})
+  if(byNumber.length===1)return {code:byNumber[0].code,problem:''}
+ }
+ const words=String(bankName||'').toLowerCase().split(/\W+/).filter(w=>w.length>3&&!['bank','berhad','bhd','islamic'].includes(w))
+ const byName=banks.filter(a=>words.some(w=>a.name.toLowerCase().includes(w)))
+ const pick=byName.length===1?byName[0]:banks.length===1?banks[0]:null
+ if(!pick)return {code:'',problem:`This statement is from ${label}, which doesn't match one bank account in the chart. Put the bank name and account number in the account's name (e.g. "Bank - ${bankName||'Maybank'} ${accountNo||'5140-1234'}") in Client setup, then tap Check again.`}
+ const other=(filed[pick.code]||[]).filter(n=>digits(n)&&no&&digits(n)!==no)
+ if(other.length)return {code:'',problem:`${pick.code} ${pick.name} already has statements for account ${other[0]}, but this one is for ${label}. Add a separate bank account for it in the chart (with its account number in the name), then tap Check again.`}
+ return {code:pick.code,problem:''}
 }
+/** Kept for older callers: the GL code only. */
+export function bankGlCode(chart,bankName,accountNo='',filed={}){return pickBankAccount(chart,bankName,accountNo,filed).code}

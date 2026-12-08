@@ -6,7 +6,7 @@ import {askJson} from '../server/ai.js'
 import {allowedCaseActions,validateCaseActions} from '../src/bookkeeping/cases.mjs'
 import {parseChart} from '../src/bookkeeping/ledger.mjs'
 import {scopeRecords} from '../src/bookkeeping/scope.mjs'
-import {parseStatement,bankGlCode} from '../server/bank-statement.mjs'
+import {parseStatement,pickBankAccount} from '../server/bank-statement.mjs'
 /** Jobs that reason across many records at once get the stronger model. */
 const heavyJobs=new Set(['bank-reconciliation','month-end'])
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting',auto:'auto','month-end':'month-end',recurring:'recurring'}
@@ -48,7 +48,12 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const reviewedChart=[...parseChart(context.glCodes).values()].filter(a=>a.active).map(({code,name,type})=>({code,name,type}));
   // Bank statements are read by code, not AI: every line must be copied exactly and add up, and AI is slow at that.
   const statement=['auto','bank-reconciliation'].includes(task)?parseStatement(String(ocrData?.extracted?.rawText||'')):null
-  const account=statement?bankGlCode(reviewedChart,statement.bank):''
+  const filed:Record<string,string[]>={}
+  for(const b of (state.bankStatements||[]) as {account:string;accountNo?:string}[])if(b.accountNo)(filed[b.account]||=[]).push(b.accountNo)
+  const picked=statement?pickBankAccount(reviewedChart,statement.bank,statement.accountNo,filed):{code:'',problem:''}
+  const account=picked.code
+  // A statement the code can read but can't file under one bank account is stopped with the reason, not guessed.
+  if(statement&&!account&&picked.problem)return res.json({task,result:{message:picked.problem,extracted_fields:{party:statement.bank||'Bank statement',reference:statement.accountNo?`Statement ${statement.accountNo}`:'Bank statement',amount:(statement.closing/100).toFixed(2),currency:statement.currency},confidence:1,warnings:[],missing_evidence:['Bank account not in the chart'],blocked:true,actions:[],answer_options:[]},model_used:'code',confidence:1,status:'draft',external_posted:false})
   if(statement&&account){
    const day=(d:string)=>new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
    const rm=(c:number)=>`RM${(c/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`
@@ -59,7 +64,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
    const result=repeat===statement.rows.length?{message:'This statement is already imported. Nothing new to add.',extracted_fields:fields,confidence:1,warnings:[],missing_evidence:[],blocked:false,actions:[]}
     :repeat>0?{message:`Bank statement ${day(first)} to ${day(last)}. ${repeat} of ${statement.rows.length} lines are already imported.\n1. Is this a duplicate or a corrected statement?`,extracted_fields:fields,confidence:1,warnings:[],missing_evidence:['Some lines already imported'],blocked:true,actions:[]}
     :{message:`Bank statement ${day(first)} to ${day(last)}, ${statement.rows.length} lines. Opening ${rm(statement.opening)}, closing ${rm(statement.closing)}. Balances add up.${statement.warnings.length?`\n${statement.warnings.length} line${statement.warnings.length===1?'':'s'} to check below.`:''}`,extracted_fields:fields,confidence:1,warnings:statement.warnings,missing_evidence:[],blocked:false,
-      actions:[{type:'bank-import',payload:{account,currency:statement.currency,opening:statement.opening,closing:statement.closing,rows:statement.rows}}]}
+      actions:[{type:'bank-import',payload:{account,accountNo:statement.accountNo,currency:statement.currency,opening:statement.opening,closing:statement.closing,rows:statement.rows}}]}
    return res.json({task,result:{...result,actions:validateCaseActions(result.actions)},model_used:'code',confidence:1,status:'draft',external_posted:false})
   }
   const history=Array.isArray(conversation)?conversation.slice(-20).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content||'').slice(0,15000)})):[]
