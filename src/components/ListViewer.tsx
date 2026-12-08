@@ -9,14 +9,17 @@ type Row=Record<string,string>
  * Spreadsheet-style view of a client list, with Excel download.
  * With onSave it becomes editable: change cells, add or remove rows, or add rows from another file.
  */
-export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices,right=[],cell,subtitle}:{title:string;columns:string[];rows:Row[];fileName:string;onClose:()=>void;onSave?:(rows:Row[])=>Promise<boolean>;choices?:Record<string,string[]>;
+export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices,right=[],cell,subtitle,footer}:{title:string;columns:string[];rows:Row[];fileName:string;onClose:()=>void;onSave?:(rows:Row[])=>Promise<boolean>;choices?:Record<string,string[]>;
  /** Columns to right-align (amounts). */right?:string[];
- /** Read-only views: draw a cell yourself (e.g. a link); return undefined for the plain text. */cell?:(row:Row,column:string)=>ReactNode|undefined;subtitle?:string}){
+ /** Read-only views: draw a cell yourself (e.g. a link); return undefined for the plain text. */cell?:(row:Row,column:string)=>ReactNode|undefined;subtitle?:string;
+ /** Read-only views: extra controls under the table. */footer?:ReactNode}){
  const [list,setList]=useState<Row[]>(()=>rows.map(r=>({...r})))
+ // Read-only lists follow their rows (e.g. a line just added); editable ones keep the person's edits.
+ const shownRows=onSave?list:rows
  const [q,setQ]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[dirty,setDirty]=useState(false)
  const fileRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLDivElement>(null)
  const editable=Boolean(onSave)
- const shown=useMemo(()=>{const t=q.trim().toLowerCase();return list.map((r,i)=>({r,i})).filter(({r})=>!t||columns.some(c=>String(r[c]||'').toLowerCase().includes(t)))},[q,list,columns])
+ const shown=useMemo(()=>{const t=q.trim().toLowerCase();return shownRows.map((r,i)=>({r,i})).filter(({r})=>!t||columns.some(c=>String(r[c]||'').toLowerCase().includes(t)))},[q,shownRows,columns])
  const change=(i:number,c:string,v:string)=>{setList(l=>l.map((r,j)=>j===i?{...r,[c]:v}:r));setDirty(true)}
  const remove=(i:number)=>{setList(l=>l.filter((_,j)=>j!==i));setDirty(true)}
  const addRow=()=>{setQ('');setList(l=>[...l,Object.fromEntries(columns.map(c=>[c,'']))]);setDirty(true);setTimeout(()=>{bodyRef.current?.scrollTo({top:1e6,behavior:'smooth'});(bodyRef.current?.querySelector('tbody tr:last-child input') as HTMLInputElement|null)?.focus()},50)}
@@ -41,17 +44,17 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices,r
   try{if(onSave&&await onSave(clean)){setList(clean);setDirty(false);setNote('Saved.');return true}}finally{setBusy(false)}
   return false
  }
- const download=async()=>{setBusy(true);const plain=list.map(r=>Object.fromEntries(columns.map(c=>[c,r[c]??''])));try{saveBlob(await toBlob({name:fileName,format:'xlsx',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.xlsx`)}catch{saveBlob(await toBlob({name:fileName,format:'csv',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.csv`)}finally{setBusy(false)}}
+ const download=async()=>{setBusy(true);const plain=shownRows.map(r=>Object.fromEntries(columns.map(c=>[c,r[c]??''])));try{saveBlob(await toBlob({name:fileName,format:'xlsx',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.xlsx`)}catch{saveBlob(await toBlob({name:fileName,format:'csv',columns,rows:plain,documentIds:[],journalIds:[]}),`${fileName}.csv`)}finally{setBusy(false)}}
  const [asking,setAsking]=useState(false)
  const close=()=>{if(dirty){setAsking(true);return}onClose()}
 
  return <div className="ui-overlay" onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <div className="ui-card ui-viewer ui-listview" role="dialog" aria-label={title}>
    <div className="ui-spread">
-    <div><strong>{title}</strong><small className="ui-hint" style={{display:'block'}}>{subtitle||`${list.length} row${list.length===1?'':'s'}`}{dirty?' · not saved':''}</small></div>
+    <div><strong>{title}</strong><small className="ui-hint" style={{display:'block'}}>{subtitle||`${shownRows.length} row${shownRows.length===1?'':'s'}`}{dirty?' · not saved':''}</small></div>
     <div className="ui-row">
      <label className="ui-search"><Search size={16}/><input className="ui-input" placeholder="Search" value={q} onChange={e=>setQ(e.target.value)}/></label>
-     <button className="ui-btn ui-btn--ghost ui-btn--sm" disabled={busy||!list.length} onClick={download}><Download size={14}/>Excel</button>
+     <button className="ui-btn ui-btn--ghost ui-btn--sm" disabled={busy||!shownRows.length} onClick={download}><Download size={14}/>Excel</button>
      <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={close}><X size={16}/></button>
     </div>
    </div>
@@ -71,6 +74,7 @@ export function ListViewer({title,columns,rows,fileName,onClose,onSave,choices,r
      </td>)}{editable&&<td className="ui-sheet__del"><button aria-label={`Remove row ${i+1}`} onClick={()=>remove(i)}><Trash2 size={14}/></button></td>}</tr>)}</tbody></table>
     {!shown.length&&<div className="ui-empty">{q?'Nothing matches.':'No rows yet. Add one below.'}</div>}
    </div>
+   {!editable&&footer&&<div className="ui-listview__foot">{footer}</div>}
    {editable&&<div className="ui-spread ui-listview__foot">
     <div className="ui-row">
      <button className="ui-btn ui-btn--white ui-btn--sm" onClick={addRow}><Plus size={14}/>Add row</button>

@@ -243,6 +243,16 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   s.bankStatements.push({id,account,accountNo:String(p.accountNo||'').slice(0,40),currency,opening,closing,endDate,rowCount:p.rows.length});
   // A statement filed under a GL bank code (e.g. "1020") is linked to that code straight away.
   try{const gl=parseChart(s.contexts?.glCodes).get(account);s.controlAccounts=s.controlAccounts||{customer:'',supplier:'',banks:{}};s.controlAccounts.banks=s.controlAccounts.banks||{};if(gl&&gl.active&&gl.type==='Asset'&&!s.controlAccounts.banks[account]&&s.controlAccounts.customer!==account&&!Object.values(s.controlAccounts.banks).includes(account))s.controlAccounts.banks[account]=account}catch{/* chart not set up yet */}
+ } else if(type==='bank-add-row') {
+  // A line the bank shows but the upload missed. The statement's closing balance moves with it,
+  // so opening + lines = closing stays true; the person checks the new closing against the bank.
+  const st=(s.bankStatements||[]).find(b=>b.id===p.statementId);assert(st,'Statement not found.');
+  const when=date(p.date);assert(!s.closedThrough||when>s.closedThrough,'That date is in a closed period.');
+  const amount=Number(p.amount);assert(Number.isSafeInteger(amount)&&amount!==0,'Enter an amount (money in or out).');
+  const reference=required(p.reference,'Description');required(p.reason,'Reason for adding the line');
+  if(p.closing!==undefined)assert(Number(p.closing)===st.closing+amount,`The new closing balance would be ${(st.closing+amount)/100}. Check the line against the bank.`);
+  s.bankRows.push({id:`${st.id}-m${id}`,statementId:st.id,account:st.account,currency:st.currency,sourceId:`manual-${id}`,date:when,amount,reference});
+  st.closing+=amount;st.rowCount=(st.rowCount||0)+1;if(when>st.endDate)st.endDate=when;
  } else if(type==='bank-match') {
   const bank=s.bankRows.find(b=>b.id===p.bankId),d=approved(s,p.documentId);assert(bank,'Bank row not found.');
   assert(!s.matches.some(m=>m.bankId===bank.id||m.documentId===d.id),'This bank row or cash document is already matched.');

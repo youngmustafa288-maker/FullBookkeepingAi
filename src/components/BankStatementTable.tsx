@@ -14,7 +14,7 @@ type Row=Record<string,string>
 
 /** The bank statement and the book entries missing from it, as list rows that open a table (like Client setup). */
 export function BankStatementTable({currency}:{currency:string}){
- const {state}=useBookkeeping()
+ const {state,act,busy}=useBookkeeping()
  const accounts=[...new Set((state.bankStatements||[]).filter(b=>b.currency===currency).map(b=>b.account))].sort()
  const [pick,setPick]=useState(''),[view,setView]=useState<'statement'|'books'|null>(null)
  const account=accounts.includes(pick)?pick:accounts[0]||''
@@ -29,7 +29,7 @@ export function BankStatementTable({currency}:{currency:string}){
   const lines=state.bankRows.filter(r=>r.statementId===st.id).map(r=>{
    balance+=r.amount
    const m=state.matches.find(x=>x.bankId===r.id),d=m?docs.get(m.documentId):undefined
-   return {Date:day(r.date),Description:r.reference||'(no description)',Debit:r.amount<0?money(r.amount):'',Credit:r.amount>0?money(r.amount):'',Balance:money(balance)||'0.00','Matched to':d?`${d.reference} · ${d.party}`:'Not matched',_source:d?.evidence||'',_open:d?'':'1'}
+   return {Date:day(r.date),Description:r.reference||'(no description)',Debit:r.amount<0?money(r.amount):'',Credit:r.amount>0?money(r.amount):'',Balance:money(balance)||'0.00','Matched to':d?`${d.reference} · ${d.party}`:'Not matched',_source:d?.evidence||'',_open:d?'':'1',_id:r.id}
   })
   return [{Date:'',Description:'Opening balance',Debit:'',Credit:'',Balance:money(st.opening)||'0.00','Matched to':'',_source:'',_open:''},...lines,{Date:day(st.endDate),Description:'Closing balance',Debit:'',Credit:'',Balance:money(st.closing)||'0.00','Matched to':'',_source:'',_open:''}]
  })
@@ -56,7 +56,66 @@ export function BankStatementTable({currency}:{currency:string}){
    <span><strong style={{fontWeight:500,display:'block'}}>In the books, not on the statement</strong><span className="ui-small ui-muted">{books.length?`${books.length} payment${books.length===1?'':'s'} or receipt${books.length===1?'':'s'}`:'None'}</span></span>
    <button className="ui-btn ui-btn--soft ui-btn--sm" disabled={!books.length} onClick={()=>setView('books')}><Table2 size={14}/>View</button>
   </div>
-  {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={rows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)}/>}
+  {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={rows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)} footer={<StatementRowTools statements={statements} openLines={state.bankRows.filter(r=>rows.some(x=>x._id===r.id&&x._open))} bankCode={code} chart={[...chart.values()].filter(a=>a.active&&a.code!==code)} currency={currency} act={act} busy={busy}/>}/>}
   {view==='books'&&<ListViewer title="In the books, not on the statement" subtitle={bankName} columns={['Date','Reference','Party','Debit','Credit']} right={['Debit','Credit']} rows={books} cell={cell} fileName={`Not on statement ${code||account}`} onClose={()=>setView(null)}/>}
+ </div>
+}
+
+type Statement={id:string;closing:number;endDate:string}
+type Line={id:string;date:string;amount:number;reference:string;account:string}
+type Account={code:string;name:string;type:string}
+const toMinor=(v:string)=>{const n=Number(v.replace(/,/g,''));return Number.isFinite(n)&&n>0?Math.round(n*100):0}
+
+/** Under the statement table: add a line the upload missed, or record the entry for a line with no document. */
+function StatementRowTools({statements,openLines,bankCode,chart,currency,act,busy}:{statements:Statement[];openLines:Line[];bankCode:string;chart:Account[];currency:string;act:(type:string,payload:Record<string,unknown>,id?:string)=>Promise<unknown>;busy:boolean}){
+ const [mode,setMode]=useState<'line'|'entry'|null>(null),[msg,setMsg]=useState(''),[err,setErr]=useState('')
+ const last=statements[statements.length-1]
+ const [line,setLine]=useState({date:last?.endDate||'',text:'',dir:'out',amount:'',reason:''})
+ const [entry,setEntry]=useState({lineId:'',code:'',party:''})
+ const amt=toMinor(line.amount),signed=line.dir==='out'?-amt:amt
+ const run=async(f:()=>Promise<void>,ok:string)=>{setErr('');setMsg('');try{await f();setMsg(ok);setMode(null)}catch(e){setErr(e instanceof Error?e.message:'That did not work.')}}
+ const addLine=()=>run(async()=>{
+  if(!last)throw Error('Upload a statement first.')
+  await act('bank-add-row',{statementId:last.id,date:line.date,reference:line.text.trim(),amount:signed,reason:line.reason.trim()||'Missed by the upload',closing:last.closing+signed})
+  setLine({date:last.endDate,text:'',dir:'out',amount:'',reason:''})
+ },'Line added. Check the new closing balance against the bank.')
+ const chosen=openLines.find(l=>l.id===entry.lineId)
+ const record=()=>run(async()=>{
+  if(!chosen)throw Error('Pick the bank line.')
+  if(!entry.code)throw Error('Pick the account.')
+  if(!bankCode)throw Error('This bank account is not linked to a GL code yet.')
+  const caseId=crypto.randomUUID(),value=(Math.abs(chosen.amount)/100).toFixed(2),out=chosen.amount<0
+  const reference=`${chosen.reference||'Bank line'} ${chosen.date}`.slice(0,200),evidence=`Bank statement line: ${chosen.reference||'(no description)'} on ${chosen.date}`
+  const party=entry.party.trim()||'Bank'
+  await act('stage-case',{workflow:'purchase-expenses',message:'Recorded from the bank statement by a person.',evidence,filename:'Bank statement line',fields:{},warnings:[],missing:[],blocked:false,confidence:null,actions:[
+   {type:'document',payload:{kind:'miscellaneous',direction:out?'out':'in',reference,party,date:chosen.date,amount:value,currency,bankAccount:chosen.account,category:entry.code,evidence}},
+   {type:'journal',payload:{kind:'document',reference,sourceDocumentId:'@0',date:chosen.date,currency,evidence,description:chosen.reference,lines:out?[{code:entry.code,debit:value},{code:bankCode,credit:value}]:[{code:bankCode,debit:value},{code:entry.code,credit:value}]}}]},caseId)
+  await act('approve-case',{caseId,reviewed:true,override:true})
+  await act('bank-match',{bankId:chosen.id,documentId:`${caseId}:action:0`,date:chosen.date,reviewNote:'Recorded from the statement line by a person.'})
+  setEntry({lineId:'',code:'',party:''})
+ },'Entry recorded and matched.')
+ return <div style={{display:'grid',gap:10,width:'100%'}}>
+  <div className="ui-row" style={{gap:8,flexWrap:'wrap'}}>
+   <button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setMode(m=>m==='line'?null:'line')}>Add missing bank line</button>
+   <button className="ui-btn ui-btn--white ui-btn--sm" disabled={!openLines.length} onClick={()=>setMode(m=>m==='entry'?null:'entry')}>Record entry for a line{openLines.length?` (${openLines.length})`:''}</button>
+   {msg&&<span className="ui-hint">{msg}</span>}
+  </div>
+  {mode==='line'&&<div className="ui-row" style={{gap:8,flexWrap:'wrap',alignItems:'end'}}>
+   <label className="ui-field" style={{width:150}}>Date<input className="ui-input" type="date" value={line.date} onChange={e=>setLine({...line,date:e.target.value})}/></label>
+   <label className="ui-field" style={{minWidth:200,flex:1}}>Description<input className="ui-input" value={line.text} placeholder="As on the bank statement" onChange={e=>setLine({...line,text:e.target.value})}/></label>
+   <label className="ui-field" style={{width:130}}>Type<select className="ui-select" value={line.dir} onChange={e=>setLine({...line,dir:e.target.value})}><option value="out">Debit (out)</option><option value="in">Credit (in)</option></select></label>
+   <label className="ui-field" style={{width:120}}>Amount<input className="ui-input" inputMode="decimal" value={line.amount} placeholder="0.00" onChange={e=>setLine({...line,amount:e.target.value})}/></label>
+   <label className="ui-field" style={{minWidth:160,flex:1}}>Why<input className="ui-input" value={line.reason} placeholder="Missed by the upload" onChange={e=>setLine({...line,reason:e.target.value})}/></label>
+   <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy||!line.date||!line.text.trim()||!amt} onClick={()=>void addLine()}>Add line</button>
+   {last&&amt>0&&<span className="ui-hint" style={{width:'100%'}}>Closing balance becomes {currency} {((last.closing+signed)/100).toLocaleString('en-MY',{minimumFractionDigits:2})}. It should match the bank.</span>}
+  </div>}
+  {mode==='entry'&&<div className="ui-row" style={{gap:8,flexWrap:'wrap',alignItems:'end'}}>
+   <label className="ui-field" style={{minWidth:240,flex:1}}>Bank line<select className="ui-select" value={entry.lineId} onChange={e=>setEntry({...entry,lineId:e.target.value})}><option value="">Choose a line that isn't matched</option>{openLines.map(l=><option key={l.id} value={l.id}>{day(l.date)} · {l.reference||'(no description)'} · {l.amount<0?'-':'+'}{money(l.amount)}</option>)}</select></label>
+   <label className="ui-field" style={{minWidth:220,flex:1}}>Account<select className="ui-select" value={entry.code} onChange={e=>setEntry({...entry,code:e.target.value})}><option value="">Choose the account</option>{chart.map(a=><option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</select></label>
+   <label className="ui-field" style={{width:180}}>Paid to / from<input className="ui-input" value={entry.party} placeholder="Bank" onChange={e=>setEntry({...entry,party:e.target.value})}/></label>
+   <button className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy||!entry.lineId||!entry.code} onClick={()=>void record()}>Record and match</button>
+   {chosen&&entry.code&&<span className="ui-hint" style={{width:'100%'}}>{chosen.amount<0?`Dr ${entry.code} · Cr ${bankCode}`:`Dr ${bankCode} · Cr ${entry.code}`} · {currency} {money(chosen.amount)}</span>}
+  </div>}
+  {err&&<div className="ui-card-error" role="alert">{err}</div>}
  </div>
 }
