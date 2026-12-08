@@ -42,6 +42,8 @@ export function ProcessorProvider({children}:{children:ReactNode}){
    await stageCase(workflowFromResult(result),{...result,confidence:response.confidence},{...(source||{}),replaces})
    if(replaces)await rejectReview(replaces,'Replaced after your answer.').catch(()=>{})
   }
+  // Read again (or answered) and nothing to post now, e.g. a purchase order kept as proof: close the old card with the AI's reason.
+  else if(replaces)await rejectReview(replaces,`No entry needed: ${String(result.message).split('\n')[0].slice(0,160)}`).catch(()=>{})
   return result as Record<string,unknown>
  }
  const upload=async(input:FileList|File[],task='auto',note='',replaceIds:string[]=[])=>{
