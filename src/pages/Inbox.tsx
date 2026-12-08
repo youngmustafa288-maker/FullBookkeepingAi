@@ -157,7 +157,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={async()=>{setProblem('');try{await approveReview(r.id,true)}catch(e){setProblem(e instanceof Error?e.message:'Approval failed.')}}}
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
-     onReply={text=>void send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote}}).then(res=>{const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])}).catch(e=>setProblem(e instanceof Error?e.message:'Could not send the answer.'))}
+     onReply={text=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res){setProblem('AI is still busy with other files. Send your answer again in a moment.');return}const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])}).catch(e=>setProblem(e instanceof Error?e.message:'Could not send the answer.'))}
      onSaveRule={saveRule}
      onRecheck={()=>checkAgain([r])}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
@@ -168,12 +168,12 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>void;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
  const title=item.party&&item.party!=='Bookkeeping case'?item.party:(item.filename||'').replace(/\.[a-z0-9]+$/i,'')||'Document'
- const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState('')
+ const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState(''),[sent,setSent]=useState('')
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -191,7 +191,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const notes=[...(item.missing||[]),...(item.missing?.length?[]:(item.warning?[item.warning]:[]))].map(clean).filter(Boolean).slice(0,3)
  return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
   <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
-   <span className="ui-icon-badge">{(title||'?')[0].toUpperCase()}</span>
+   <span className="ui-icon-badge">{(title.match(/[a-z]/i)?.[0]||'?').toUpperCase()}</span>
    <span style={{flex:1,minWidth:0}}>
     <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{title}</span>
     <span style={{display:'block',fontSize:13,color:'var(--muted)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{fontWeight:500,color:'var(--ink)'}}>{singularFor(item.kind)}</b> · {issue}</span>
@@ -231,12 +231,14 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      <span className="ui-entry__title">Accounts</span>
      {entryLines.map((l,i)=><div key={i} className="ui-entry__row"><span className={`ui-entry__side ${l.side==='Debit'?'dr':'cr'}`}>{l.side}</span><span className="ui-entry__acct"><b className="ui-mono">{l.code}</b> {l.name}</span><span className="ui-mono">{money(l.amount,item.currency)}</span></div>)}
     </div>}
+    {!done&&(item.thread||[]).length>0&&<div className="ui-thread">{item.thread!.map((m,i)=><div key={i} className={`ui-thread__msg ui-thread__msg--${m.from}`}>{m.text}</div>)}</div>}
     {item.explanation&&<div className="ui-ai-note"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><div className="ui-ai-note__text">
      {said.map((line,i)=>/^\d+[.)]\s/.test(line)?null:<p key={i}>{line}</p>)}
      {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
     </div></div>}
     {!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
-    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){onReply(reply.trim());setReply('')}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
+    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){const t=reply.trim();setSent(t);setReply('');void onReply(t).finally(()=>setSent(''))}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
+    {sent&&<div className="ui-thread"><div className="ui-thread__msg ui-thread__msg--you">{sent}</div><div className="ui-small ui-muted">AI is checking your answer…</div></div>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">

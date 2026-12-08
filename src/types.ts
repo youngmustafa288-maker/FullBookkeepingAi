@@ -67,6 +67,8 @@ export interface ReviewItem {
   reviewed?: boolean
   reviewNote?: string
   userNote?: string
+  /** Earlier questions and answers on this card, oldest first. */
+  thread?: {from:'ai'|'you';text:string}[]
   id: string
   clientId: string
   workflow: Exclude<WorkflowId, 'reporting'>
