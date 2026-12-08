@@ -11,11 +11,11 @@ import {parseStatement,bankGlCode} from '../server/bank-statement.mjs'
 const heavyJobs=new Set(['bank-reconciliation','month-end'])
 const taskFiles:Record<string,string>={receipt:'receipt',invoice:'invoice','purchase-expenses':'purchase-expenses','sales-collections':'sales-collections','claims-petty-cash':'claims-petty-cash','payroll-inputs':'payroll-inputs','bank-reconciliation':'bank-reconciliation',reporting:'reporting',auto:'auto','month-end':'month-end',recurring:'recurring'}
 const contract=`You are the bookkeeping assistant inside the user's existing drag-and-drop/chat workspace. Keep transaction subtypes internal and send changes to the Review Queue. Never instruct the user to navigate 16 new workflows.
-Return {message:string,extracted_fields:object,confidence:number|null,warnings:string[],missing_evidence:string[],blocked:boolean,actions:[{type:string,payload:object}],learned_rule:string}.
+Return {message:string,extracted_fields:object,confidence:number|null,warnings:string[],missing_evidence:string[],blocked:boolean,actions:[{type:string,payload:object}],learned_rule:string,answer_options:string[]}.
 Keep it SHORT and simple English. The card already shows party, reference, date, amount and file, so never repeat those in message. message format, exactly:
 Line 1: what it is in a few words plus only facts not in those fields (e.g. "Sales invoice for cleaning supplies. No SST. Due 13 Dec 2026.").
 Line 2 (only when proposing a journal): "Entry: Dr <code> <name> · Cr <code> <name>" (add more Dr/Cr parts only for a real split).
-Then questions, if any: numbered, at most 3, each one short line ending with "?".
+Then questions, if any: numbered, at most 3, each one short line ending with \"?\".\nWhen you ask, also fill answer_options: 2 to 4 ready answers the user can tap, each a full short reply that answers all your questions at once, using the client's real account names (e.g. \"Business, paid from petty cash\", \"Business, paid from cash in hand\", \"Personal, reject it\"). No questions = answer_options [].\nIf the GL list has only one bank account, it is the bank for every bank payment or receipt: use it and never ask which bank.
 No other text, no markdown, no reasons unless asked. warnings and missing_evidence: short phrases (under 10 words each), never repeating the message.
 Talk only about the source document in this request (or the case being answered). Never mention other files, other pending cases or earlier chats. Ask only questions about this document's data or a real processing problem (unreadable page, wrong company, missing GL code). If there is no source document, reply in one short sentence, return no actions and set blocked false. Do not comment on test or sample wording in a document.
 user_note (or answering_case.userNote) is the uploader's own note about this file, e.g. who paid or what it was for. Use it to decide; the document's own data wins if they disagree, and do not ask what the note already answers.
@@ -67,7 +67,8 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const records=scopeRecords(state,JSON.stringify({ocrData,conversation:history}))
   const {result,model}=await askJson([rules,contract].join('\n\n'),{company_context:context,approved_active_gl_codes:reviewedChart,available_action_types:allowedCaseActions,current_job:task,available_records:records,conversation:history,source:ocrData||null},heavyJobs.has(task)?process.env.BOOKKEEPING_MODEL_PRO||'deepseek/deepseek-v4-pro':undefined)
   const actions=validateCaseActions(result.actions||[])
+  const options=Array.isArray(result.answer_options)?result.answer_options.filter((o:unknown)=>typeof o==='string'&&o.trim()).map((o:string)=>o.trim().slice(0,120)).slice(0,4):[]
   const learned=ocrData?.answering_case&&typeof result.learned_rule==='string'?result.learned_rule.replace(/\s+/g,' ').trim().slice(0,160):''
-  return res.json({task,result:{...result,actions,learned_rule:learned},model_used:model,confidence:typeof result.confidence==='number'?Math.max(0,Math.min(1,result.confidence)):null,status:'draft',external_posted:false})
+  return res.json({task,result:{...result,actions,learned_rule:learned,answer_options:options},model_used:model,confidence:typeof result.confidence==='number'?Math.max(0,Math.min(1,result.confidence)):null,status:'draft',external_posted:false})
  }catch(e){const err=e as Error&{status?:number};return res.status(err.status||400).json({error:err.name==='AbortError'?'AI timed out. No records were approved.':err.message})}
 }

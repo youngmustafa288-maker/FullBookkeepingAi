@@ -69,6 +69,8 @@ export interface ReviewItem {
   userNote?: string
   /** Earlier questions and answers on this card, oldest first. */
   thread?: {from:'ai'|'you';text:string}[]
+  /** Ready answers to tap, from the AI. */
+  options?: string[]
   id: string
   clientId: string
   workflow: Exclude<WorkflowId, 'reporting'>

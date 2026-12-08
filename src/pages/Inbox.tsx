@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowRight,ArrowUp,Camera,ExternalLink,Maximize2,Upload,X} from 'lucide-react'
+import {ArrowRight,ArrowUp,Camera,ExternalLink,Loader2,Maximize2,Upload,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
@@ -38,7 +38,12 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {reviews,recordDetails,approveReview,rejectReview,activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
  const {upload,recheck,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
- const checkAgain=(items:ReviewItem[])=>{setProblem('');void recheck(items.filter(r=>r.evidence).map(r=>({id:r.id,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}))).catch(e=>setProblem(e instanceof Error?e.message:'Could not check again.'))}
+ const [checking,setChecking]=useState<string[]>([])
+ const checkAgain=(items:ReviewItem[])=>{
+  setProblem('');const list=items.filter(r=>r.evidence),ids=list.map(r=>r.id)
+  setChecking(c=>[...c,...ids])
+  void recheck(list.map(r=>({id:r.id,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType}))).catch(e=>setProblem(e instanceof Error?e.message:'Could not check again.')).finally(()=>setChecking(c=>c.filter(id=>!ids.includes(id))))
+ }
  const client=clients.find(c=>c.id===activeClientId)!
  const [tab,setTab]=useState<Tab>('needs'),[kind,setKind]=useState('all'),[open,setOpen]=useState(''),[drawer,setDrawer]=useState<ReviewItem|null>(null),[drag,setDrag]=useState(false),[problem,setProblem]=useState('')
  const fileRef=useRef<HTMLInputElement>(null),cameraRef=useRef<HTMLInputElement>(null)
@@ -139,7 +144,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   </div>
 
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
-  {tab==='needs'&&needs.length>1&&<div className="ui-row" style={{justifyContent:'space-between'}}><span className="ui-small ui-muted">Changed Client setup? Let AI read these again.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy||processing} onClick={()=>checkAgain(needs)}>Check all {needs.length} again</button></div>}
+  {tab==='needs'&&needs.length>1&&<div className="ui-row" style={{justifyContent:'space-between'}}><span className="ui-small ui-muted">Changed Client setup? Let AI read these again.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy||processing} onClick={()=>checkAgain(needs)}>{checking.length>0?<><Loader2 size={14} className="ui-spin"/>Checking {checking.length}…</>:`Check all ${needs.length} again`}</button></div>}
   {learned.map(r=><div key={r} className="ui-learned ui-rise"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span className="ui-grow"><small>Remember this for next time?</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveRule(r).then(ok=>{if(ok)setLearned(l=>l.filter(x=>x!==r))})}>Save rule</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="No thanks" onClick={()=>setLearned(l=>l.filter(x=>x!==r))}><X size={15}/></button></div>)}
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
@@ -159,7 +164,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReject={async(reason)=>{setProblem('');try{await rejectReview(r.id,reason)}catch(e){setProblem(e instanceof Error?e.message:'Could not reject.')}}}
      onReply={text=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res){setProblem('AI is still busy with other files. Send your answer again in a moment.');return}const r=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';if(r&&!rules.includes(r))setLearned(l=>l.includes(r)?l:[...l,r])}).catch(e=>setProblem(e instanceof Error?e.message:'Could not send the answer.'))}
      onSaveRule={saveRule}
-     onRecheck={()=>checkAgain([r])}
+     onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
     />)
    :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
@@ -168,12 +173,13 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
  const title=item.party&&item.party!=='Bookkeeping case'?item.party:(item.filename||'').replace(/\.[a-z0-9]+$/i,'')||'Document'
  const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState(''),[sent,setSent]=useState('')
+ const answer=(t:string)=>{setSent(t);setReply('');void onReply(t).finally(()=>setSent(''))}
  useEffect(()=>{let live=true;if(open)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
  const journal=item.actions?.find(a=>a.type==='journal')
  const accounts=useMemo(()=>{try{return parseChart(chart)}catch{return new Map()}},[chart])
@@ -237,7 +243,8 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
     </div></div>}
     {!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
-    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim()){const t=reply.trim();setSent(t);setReply('');void onReply(t).finally(()=>setSent(''))}}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
+    {item.exception&&!done&&!sent&&(item.options||[]).length>0&&<div className="ui-answers">{item.options!.map(o=><button key={o} type="button" className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>answer(o)}>{o}</button>)}</div>}
+    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim())answer(reply.trim())}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {sent&&<div className="ui-thread"><div className="ui-thread__msg ui-thread__msg--you">{sent}</div><div className="ui-small ui-muted">AI is checking your answer…</div></div>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
@@ -245,7 +252,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
       <button className="ui-btn ui-btn--dark" disabled={approving||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>{setApproving(true);void onApprove().finally(()=>setApproving(false))}}>Approve</button>
       <button className="ui-btn ui-btn--sm" disabled={approving} onClick={()=>setRejecting(r=>!r)}>Reject</button>
       <button className="ui-btn ui-btn--sm" onClick={onReview}>Full review</button>
-      {item.exception&&item.evidence&&<button className="ui-btn ui-btn--sm" disabled={busy} onClick={onRecheck} title="Read the file again with the current Client setup">Check again</button>}
+      {item.exception&&item.evidence&&<button className="ui-btn ui-btn--sm" disabled={busy||checking} onClick={onRecheck} title="Read the file again with the current Client setup">{checking?<><Loader2 size={14} className="ui-spin"/>Checking…</>:'Check again'}</button>}
       {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
      </div>
      {rejecting&&<div className="ui-row ui-reject">

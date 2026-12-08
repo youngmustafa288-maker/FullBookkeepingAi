@@ -650,3 +650,8 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-thread__msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
 .ui-thread__msg--ai { align-self: flex-start; background: var(--line); color: var(--ink); }
 .ui-thread__msg--you { align-self: flex-end; background: #2230e6; color: #fff; }
+
+/* Ready answers under the AI's questions */
+.ui-answers { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.ui-answers .ui-btn { white-space: normal; text-align: left; height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
+.ui-btn .ui-spin { margin-right: 6px; }
