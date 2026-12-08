@@ -124,7 +124,32 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
    // it stays unallocated and can be matched once that invoice is approved.
    if(a.type==='allocate'){try{s=applyAction(s,{id:actionId,type:a.type,payload},actor,now)}catch(e){skipped.push(e instanceof Error?e.message:String(e))}continue}
    s=applyAction(s,{id:actionId,type:a.type,payload},actor,now);
-   if(a.type==='document')s=applyAction(s,{id:`${actionId}:approved`,type:'approve',payload:{documentId:actionId}},actor,now);
+   if(a.type==='document'){
+    // A credit note for an invoice that was already paid: release that much of the payment first,
+    // so the money becomes the party's credit (rules: credit note after full payment).
+    const doc=s.documents.find(d=>d.id===actionId);
+    if(doc&&['sales-credit','purchase-credit'].includes(doc.kind)){
+     const invoiceKind=doc.kind==='sales-credit'?'sales-invoice':'purchase-invoice';
+     let original=s.documents.find(d=>d.id===doc.originalId&&d.status==='approved');
+     if(!original){
+      const ref=String(doc.originalId||'').trim().toLowerCase();
+      const hits=s.documents.filter(d=>d.status==='approved'&&d.kind===invoiceKind&&d.party.toLowerCase()===doc.party.toLowerCase()&&d.currency===doc.currency&&(!ref||d.reference.toLowerCase()===ref));
+      if(hits.length===1){original=hits[0];doc.originalId=original.id;}
+     }
+     if(original){
+      let short=doc.amount-openAmount(s,original.id),k=0;
+      const links=s.allocations.filter(x=>x.invoiceId===original.id&&x.date<=doc.date).sort((x,y)=>y.date.localeCompare(x.date));
+      for(const link of links){
+       if(short<=0)break;
+       const left=link.amount-s.reversals.filter(r=>r.allocationId===link.id).reduce((n,r)=>n+r.amount,0);
+       const take=Math.min(left,short);if(take<=0)continue;
+       s=applyAction(s,{id:`${actionId}:release:${k++}`,type:'unallocate',payload:{allocationId:link.id,amount:(take/100).toFixed(2),date:doc.date,reason:`Credit note ${doc.reference} after payment`}},actor,now);
+       short-=take;
+      }
+     }
+    }
+    s=applyAction(s,{id:`${actionId}:approved`,type:'approve',payload:{documentId:actionId}},actor,now);
+   }
   }
   const saved=s.cases.find(c=>c.id===caseId);saved.status='approved';if(skipped.length)saved.unallocated=skipped;saved.approvedBy=actor;saved.approvedAt=now;
   s.revision=previous.revision;
