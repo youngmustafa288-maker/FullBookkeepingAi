@@ -24,7 +24,7 @@ async function request(body?:unknown) {
  return data
 }
 export interface NewClientInput{name:string;currency:string;taxRegime:'SST'|'Exempt'}
-interface Value {createClient:(input:NewClientInput)=>Promise<string>;clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;state:BookState;act:(type:string,payload:Record<string,unknown>,requestId?:string,quiet?:boolean)=>Promise<void>;error:string;busy:boolean;ready:boolean}
+interface Value {createClient:(input:NewClientInput)=>Promise<string>;renameClient:(id:string,name:string)=>Promise<void>;clients:Client[];activeClientId:string;setActiveClientId:(id:string)=>void;state:BookState;act:(type:string,payload:Record<string,unknown>,requestId?:string,quiet?:boolean)=>Promise<void>;error:string;busy:boolean;ready:boolean}
 const Context=createContext<Value|null>(null)
 export function BookkeepingProvider({children}:{children:ReactNode}) {
  const [clients,setClients]=useState<Client[]>(localMode?[...exampleClients.map(c=>({...c,status:'attention' as const})),...localClients()]:[])
@@ -88,6 +88,15 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
    return created as string
   }catch(e){const message=e instanceof Error?e.message:'Could not create the client.';setError(message);throw e}finally{setBusy(false)}
  }
- return <Context.Provider value={{createClient,clients,activeClientId,setActiveClientId:setActive,state,act,error,busy,ready}}>{children}</Context.Provider>
+ /** Keeps the client's name (switcher, list) the same as the company name in Client setup. */
+ const renameClient=async(id:string,input:string)=>{
+  const name=input.trim().replace(/\s+/g,' ')
+  if(name.length<2||name.length>120)throw Error('Enter a company name (2 to 120 characters).')
+  if(clients.some(c=>c.id!==id&&c.name.toLowerCase()===name.toLowerCase()))throw Error('Another client already has this name.')
+  if(localMode)localStorage.setItem(localClientsKey,JSON.stringify(localClients().map(c=>c.id===id?{...c,name}:c)))
+  else await request({rename:{companyId:id,name}})
+  setClients(list=>list.map(c=>c.id===id?{...c,name}:c))
+ }
+ return <Context.Provider value={{createClient,renameClient,clients,activeClientId,setActiveClientId:setActive,state,act,error,busy,ready}}>{children}</Context.Provider>
 }
 export function useBookkeeping(){const value=useContext(Context);if(!value)throw Error('BookkeepingProvider is required');return value}

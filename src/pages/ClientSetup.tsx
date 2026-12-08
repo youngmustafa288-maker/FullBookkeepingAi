@@ -23,7 +23,7 @@ const companyFields=[
 
 export function ClientSetup(){
  const {activeClientId,clients}=useApp()
- const {state,act,busy,error:bookError}=useBookkeeping()
+ const {state,act,busy,error:bookError,renameClient}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
  const ctx=state.contexts
  const software=readSetting(ctx.profile,'accounting_software')
@@ -57,11 +57,18 @@ export function ClientSetup(){
  async function run(f:()=>Promise<unknown>,msg=''){setProblem('');setSaved('');try{await f();if(msg)setSaved(msg);return true}catch(e){setProblem(e instanceof Error?e.message:'That did not work.');return false}}
  const tick=(id:string)=>{const next={...done,[id]:!done[id]};setDone(next);try{localStorage.setItem(`bookai-setup:${activeClientId}`,JSON.stringify(next))}catch{/* private mode */}}
 
+ // Clients saved before names were kept in step: bring the client list in line with Client setup once.
+ const savedName=readSetting(ctx.profile,'company').trim()
+ useEffect(()=>{if(savedName&&client&&client.name!==savedName)void renameClient(activeClientId,savedName).catch(()=>{})},[savedName,client?.name,activeClientId])
  const saveCompany=(sw=software)=>run(async()=>{
   let text=ctx.profile.trim()?ctx.profile:`# ${company.company||client?.name||'Company'}\n`
   for(const f of companyFields)if(company[f.key])text=writeSetting(text,f.key,company[f.key])
   if(sw)text=writeSetting(text,'accounting_software',sw)
+  // One company name everywhere: the profile's heading, the client list and what AI checks documents against.
+  const name=(company.company||'').trim().replace(/\s+/g,' ')
+  if(name)text=/^#\s.*$/m.test(text)?text.replace(/^#\s.*$/m,`# ${name}`):`# ${name}\n${text}`
   await act('context',{slot:'profile',content:text})
+  if(name&&client&&client.name!==name)await renameClient(activeClientId,name)
  },'Saved. AI will use this for every document.')
 
  const pickFile=(kind:ListKind)=>{uploadKind.current=kind;setHowTo(null);fileRef.current?.click()}

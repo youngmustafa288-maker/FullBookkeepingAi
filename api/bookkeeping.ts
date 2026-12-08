@@ -30,6 +30,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   }
   if(req.method!=='POST')return res.status(405).json({error:'Method not allowed.'})
   if(req.body?.create)return res.json(await createCompany(req))
+  if(req.body?.rename)return res.json(await renameCompany(req))
   const {companyId,revision,action}=req.body||{}
   if(typeof companyId!=='string'||!Number.isSafeInteger(revision)||!action||typeof action.id!=='string'||JSON.stringify(action).length>1_500_000)return res.status(400).json({error:'Invalid company, revision or action.'})
   const {user,admin}=await authorise(req,companyId);if(!admin)return res.status(503).json({error:'Configure the server-only service role key to save company records.'})
@@ -53,6 +54,19 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
    const status=typeof err?.status==='number'&&err.status>=400&&err.status<600?err.status:500
    return res.status(status).json({error:err?.message||'Operation failed.'})
  }
+}
+
+/** Renames a client the user has access to, so the client list matches the company name in Client setup. */
+async function renameCompany(req:VercelRequest){
+ const input=req.body.rename||{}
+ if(typeof input.companyId!=='string')throw Object.assign(Error('Choose a client.'),{status:400})
+ const {admin}=await authorise(req,input.companyId)
+ if(!admin)throw Object.assign(Error('Configure the server-only service role key to rename clients.'),{status:503})
+ const name=typeof input.name==='string'?input.name.trim().replace(/\s+/g,' '):''
+ if(name.length<2||name.length>120)throw Object.assign(Error('Enter a company name (2 to 120 characters).'),{status:400})
+ const {error}=await admin.from('companies').update({name}).eq('id',input.companyId)
+ if(error)throw error
+ return {renamed:input.companyId,name}
 }
 
 /** Creates a client company, makes sure the signed-in user has a profile row, and gives them access. */

@@ -38,7 +38,10 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const {task,companyId,ocrData,conversation}=req.body||{}
   if(typeof task!=='string'||!Object.hasOwn(taskFiles,task)||typeof companyId!=='string'||JSON.stringify({ocrData,conversation}).length>220000)return res.status(400).json({error:'Choose an existing workflow, company and supported input.'})
   const {userDb}=await authorise(req,companyId);const {data,error}=await userDb.from('bookkeeping_workspaces').select('state').eq('company_id',companyId).maybeSingle();if(error)throw error
-  const state=data?.state,context=state?.contexts
+  const state=data?.state,context=state?.contexts?{...state.contexts}:undefined
+  // The company name set in Client setup wins over an older heading in the profile, so AI checks documents against one name.
+  const setName=String(context?.profile||'').match(/^\s*-?\s*`?company`?\s*:\s*(.+)$/im)?.[1]?.replace(/`/g,'').trim()
+  if(context&&setName)context.profile=/^#\s.*$/m.test(context.profile)?context.profile.replace(/^#\s.*$/m,`# ${setName}`):`# ${setName}\n${context.profile}`
   if(!context||['profile','glCodes'].some(k=>!context[k]?.trim()))return res.status(422).json({error:'Finish Client setup first: fill in the company and upload the chart of accounts.'})
   if((state.documents?.length||0)>50000||(state.allocations?.length||0)>100000)return res.status(422).json({error:'This workspace is too large for one review. Split it by period first. No partial balance check was performed.'})
   const rules=await readFile(join(process.cwd(),'workflow/references/rules.md'),'utf8')
