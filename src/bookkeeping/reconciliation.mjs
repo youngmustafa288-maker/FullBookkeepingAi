@@ -72,6 +72,14 @@ export function controlReconciliation(state, role, asOf='9999-12-31', currency='
   return {role,currency,asOf,controlCode,operationalBalance:operational.net,glBalance:ledgerBalance,difference,unposted:unposted.length,opening,complete,status:!controlCode?'unmapped':!complete?'incomplete':difference===0?'balanced':'difference'}
 }
 
+/** The GL code for a bank account on a statement: the saved link, or the account itself when it is an active asset code
+ *  (statements read by code are already filed under their GL code, e.g. "1020"). */
+export function bankCodeFor(state, account) {
+  const saved=state.controlAccounts?.banks?.[account]
+  if (saved) return saved
+  try { const a=parseChart(state.contexts?.glCodes).get(String(account||'')); return a&&a.active&&a.type==='Asset'?a.code:'' } catch { return '' }
+}
+
 export function bankReconciliations(state, asOf='9999-12-31', currency='MYR') {
   const posted=new Set((state.journals||[]).filter(j=>j.currency===currency&&j.date<=asOf&&j.sourceDocumentId).map(j=>j.sourceDocumentId))
   const batches=(state.bankStatements||[]).filter(b=>b.currency===currency&&b.endDate<=asOf)
@@ -80,7 +88,7 @@ export function bankReconciliations(state, asOf='9999-12-31', currency='MYR') {
    const matched=rows.map(r=>(state.matches||[]).find(m=>m.bankId===r.id)).filter(Boolean)
    const unmatched=rows.filter(r=>!(state.matches||[]).some(m=>m.bankId===r.id))
    const missingJournals=matched.filter(m=>!posted.has(m.documentId)).length
-   const code=state.controlAccounts?.banks?.[b.account]||''
+   const code=bankCodeFor(state,b.account)
    const balance=glNet(state,code,currency,b.endDate)
    const difference=balance===null?null:b.closing-balance
    const opening=(state.journals||[]).some(j=>j.kind==='opening'&&j.currency===currency&&j.date<=b.endDate)

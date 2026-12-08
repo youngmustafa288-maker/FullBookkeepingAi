@@ -9,4 +9,5 @@ export function glNet(state:BookState,code:string,currency:string,asOf?:string):
 export function controlReconciliation(state:BookState,role:'customer'|'supplier',asOf?:string,currency?:string):{role:string;currency:string;asOf:string;controlCode:string;operationalBalance:number;glBalance:number|null;difference:number|null;unposted:number;opening:boolean;complete:boolean;status:'unmapped'|'incomplete'|'balanced'|'difference'}
 export interface BankReconciliation {id:string;account:string;currency:string;opening:number;closing:number;endDate:string;rowCount:number;matched:number;unmatched:number;unmatchedCash:number;missingJournals:number;glCode:string;glClosing:number|null;difference:number|null;complete:boolean;status:'unmapped'|'incomplete'|'balanced'|'difference'}
 export function bankReconciliations(state:BookState,asOf?:string,currency?:string):BankReconciliation[]
+export function bankCodeFor(state:BookState,account:string):string
 export function validateControlMapping(state:BookState,role:'customer'|'supplier'|'bank',code:string,account?:string):{code:string;account:string|null}

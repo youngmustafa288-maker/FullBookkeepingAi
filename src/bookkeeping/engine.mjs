@@ -241,6 +241,8 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   assert(total===closing,'Statement opening balance plus movements does not equal closing balance.');
   const endDate=p.rows.reduce((d,r)=>r.date>d?r.date:d,'0000-00-00');
   s.bankStatements.push({id,account,currency,opening,closing,endDate,rowCount:p.rows.length});
+  // A statement filed under a GL bank code (e.g. "1020") is linked to that code straight away.
+  try{const gl=parseChart(s.contexts?.glCodes).get(account);s.controlAccounts=s.controlAccounts||{customer:'',supplier:'',banks:{}};s.controlAccounts.banks=s.controlAccounts.banks||{};if(gl&&gl.active&&gl.type==='Asset'&&!s.controlAccounts.banks[account]&&s.controlAccounts.customer!==account&&!Object.values(s.controlAccounts.banks).includes(account))s.controlAccounts.banks[account]=account}catch{/* chart not set up yet */}
  } else if(type==='bank-match') {
   const bank=s.bankRows.find(b=>b.id===p.bankId),d=approved(s,p.documentId);assert(bank,'Bank row not found.');
   assert(!s.matches.some(m=>m.bankId===bank.id||m.documentId===d.id),'This bank row or cash document is already matched.');
