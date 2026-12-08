@@ -8,7 +8,7 @@ import {DocViewer} from '../components/DocViewer'
 import {PdfPages,usePhoneView} from '../components/PdfPages'
 import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
-import {routeFiles} from '../lib/setupFiles'
+import {routeFiles,takeInboxFiles} from '../lib/setupFiles'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
@@ -83,6 +83,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 
  const setupReady=Boolean(state.contexts.profile.trim()&&state.contexts.glCodes.trim())
  const onFiles=(files:FileList|null)=>{if(files&&files.length)routeFiles(files,'inbox',p=>navigate(p),list=>setStaged(old=>[...old,...list].slice(0,50)));if(fileRef.current)fileRef.current.value='';if(cameraRef.current)cameraRef.current.value=''}
+ useEffect(()=>{const take=()=>{const files=takeInboxFiles();if(files.length){clearBatch();setStaged(old=>[...old,...files].slice(0,50))}};take();window.addEventListener('bookai:inbox-files',take);return()=>window.removeEventListener('bookai:inbox-files',take)},[])
  const sendStaged=()=>{const list=staged,text=note;setStaged([]);setNote('');void upload(list,'auto',text)}
  const cancel=()=>{setStaged([]);setNote('')}
  const segments=[{n:readyToExport,c:'#0b0c0e',label:`${readyToExport} ready to export`},{n:ready.length,c:'#9aa0aa',label:`${ready.length} ready to approve`},{n:needs.length,c:'#1f2de6',label:`${needs.length} need you`},{n:failed.length,c:'#d9442f',label:`${failed.length} can't be read`}]

@@ -35,6 +35,9 @@ function nonEmpty(value, label, limit = 200) {
 }
 
 /** Validate and normalize an approved journal. Throws before any state mutation. */
+// AI drafts often leave the unused side as ""; treat blank as zero.
+export const blankZero = v => (v == null || String(v).trim() === '') ? '0' : v
+
 export function prepareJournal(state, payload, toMinor) {
   const chart = parseChart(state.contexts?.glCodes)
   if (!chart.size) throw Error('Approve a structured chart of accounts (Code | Name | Type | Active) before posting journals.')
@@ -50,7 +53,7 @@ export function prepareJournal(state, payload, toMinor) {
     const code = nonEmpty(line.code, 'GL account code', 30)
     const account = chart.get(code)
     if (!account || !account.active) throw Error(`GL code ${code} is not an active approved account.`)
-    const debit = toMinor(line.debit ?? '0'), credit = toMinor(line.credit ?? '0')
+    const debit = toMinor(blankZero(line.debit)), credit = toMinor(blankZero(line.credit))
     if ((debit > 0) === (credit > 0)) throw Error(`Journal line ${index + 1} must have either a positive debit or a positive credit.`)
     return { code, name: account.name, type: account.type, debit, credit }
   })

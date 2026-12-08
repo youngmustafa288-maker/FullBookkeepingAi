@@ -1,5 +1,5 @@
 import {validateCaseActions,resolveActionReferences} from './cases.mjs'
-import {prepareJournal,parseChart} from './ledger.mjs'
+import {prepareJournal,parseChart,blankZero} from './ledger.mjs'
 import {journalProposalIssues} from './proposal.mjs'
 import {validateControlMapping} from './reconciliation.mjs'
 import {closingReadiness} from './closing.mjs'
@@ -84,7 +84,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
      assert(Array.isArray(patch.lines)&&patch.lines.length>=2&&patch.lines.length<=100,'A journal needs 2–100 lines.');
      next.lines=patch.lines.map(line=>{
       assert(line&&typeof line==='object'&&!Array.isArray(line),'Invalid corrected journal line.');
-      return {code:String(line.code||''),debit:String(line.debit??'0'),credit:String(line.credit??'0')};
+      return {code:String(line.code||''),debit:String(blankZero(line.debit)),credit:String(blankZero(line.credit))};
      });
     }
     target.payload=next;
