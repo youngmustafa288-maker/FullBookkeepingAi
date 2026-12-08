@@ -46,7 +46,7 @@ export function settlementOptions(state, asOf = '9999-12-31') {
 
 export function cashbook(state, asOf='9999-12-31', currency='MYR', account) {
   const journals=new Set((state.journals||[]).filter(j=>j.currency===currency&&j.date<=asOf&&j.sourceDocumentId).map(j=>j.sourceDocumentId))
-  return (state.documents||[]).filter(d=>d.status==='approved'&&cashKinds.has(d.kind)&&d.currency===currency&&d.date<=asOf&&(!account||d.bankAccount===account)).map(d=>({id:d.id,reference:d.reference,date:d.date,party:d.party,kind:d.kind,bankAccount:d.bankAccount,currency:d.currency,signedAmount:(d.direction==='out'?-1:1)*d.amount,posted:journals.has(d.id),matched:(state.matches||[]).some(m=>m.documentId===d.id)})).sort((a,b)=>a.date.localeCompare(b.date)||a.reference.localeCompare(b.reference))
+  return (state.documents||[]).filter(d=>d.status==='approved'&&cashKinds.has(d.kind)&&d.currency===currency&&d.date<=asOf&&(!account||d.bankAccount===account)).map(d=>({id:d.id,reference:d.reference,date:d.date,party:d.party,kind:d.kind,bankAccount:d.bankAccount,evidence:d.evidence,currency:d.currency,signedAmount:(d.direction==='out'?-1:1)*d.amount,posted:journals.has(d.id),matched:(state.matches||[]).some(m=>m.documentId===d.id)})).sort((a,b)=>a.date.localeCompare(b.date)||a.reference.localeCompare(b.reference))
 }
 
 export function glNet(state, code, currency, asOf='9999-12-31') {
