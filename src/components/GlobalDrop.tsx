@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {UploadCloud} from 'lucide-react'
 import {useProcessor} from '../context/ProcessorContext'
 import type {PageId} from '../types'
-import {routeFiles} from '../lib/setupFiles'
+import {routeFiles,queueInboxFiles} from '../lib/setupFiles'
 
 /** Drop files anywhere in the app. Bank recon takes statements; every other page sends files to the Inbox. */
 export function GlobalDrop({page,setPage}:{page:PageId;setPage:(p:PageId)=>void}){
@@ -23,7 +23,7 @@ export function GlobalDrop({page,setPage}:{page:PageId;setPage:(p:PageId)=>void}
    const r=ref.current
    if(r.processing&&r.page!=='setup')return
    if(r.toBank){void r.upload(files,'bank-reconciliation');return}
-   routeFiles(files,r.page,p=>r.setPage(p),list=>void r.upload(list,'auto'))
+   routeFiles(files,r.page,p=>r.setPage(p),list=>queueInboxFiles(list))
   }
   window.addEventListener('dragenter',enter);window.addEventListener('dragover',overFn);window.addEventListener('dragleave',leave);window.addEventListener('drop',drop)
   return()=>{window.removeEventListener('dragenter',enter);window.removeEventListener('dragover',overFn);window.removeEventListener('dragleave',leave);window.removeEventListener('drop',drop)}

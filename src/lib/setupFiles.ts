@@ -18,6 +18,11 @@ const pending:File[]=[]
 export function queueSetupFiles(files:File[]){pending.push(...files);window.dispatchEvent(new Event('bookai:setup-files'))}
 export function takeSetupFiles(){return pending.splice(0)}
 
+/** Documents dropped anywhere wait in the Inbox so the user can add a note before AI reads them. */
+const inboxPending:File[]=[]
+export function queueInboxFiles(files:File[]){inboxPending.push(...files);window.dispatchEvent(new Event('bookai:inbox-files'))}
+export function takeInboxFiles(){return inboxPending.splice(0)}
+
 /** Splits dropped files: setup lists go to Client setup, the rest to the AI. */
 export function routeFiles(input:FileList|File[],page:string,go:(p:'setup'|'inbox')=>void,upload:(files:File[])=>void){
  const files=Array.from(input)
