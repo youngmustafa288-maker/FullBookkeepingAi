@@ -45,6 +45,11 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const {state,act,busy,error:bookError}=useBookkeeping()
  const {upload,recheck,processing,stage,progress,failed,send,batch,clearBatch,stop}=useProcessor()
  const [checking,setChecking]=useState<string[]>([]),[cardErrors,setCardErrors]=useState<Record<string,string>>({})
+ // "Done" shows on cards the AI just finished (new upload, checked again, or answered) until the user opens them.
+ const loadedAt=useRef(Date.now())
+ const [seen,setSeen]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem('bookai-seen-cards')||'[]')}catch{return []}})
+ const markSeen=(id:string)=>setSeen(old=>{if(old.includes(id))return old;const next=[...old,id].slice(-500);try{localStorage.setItem('bookai-seen-cards',JSON.stringify(next))}catch{/* storage blocked */}return next})
+ const isFresh=(r:ReviewItem)=>!seen.includes(r.id)&&(Boolean(r.updated)||Date.parse(r.queuedAt||'')>=loadedAt.current)
  const checkAgain=(items:ReviewItem[])=>{
   setProblem('');setCardErrors(e=>{const n={...e};for(const r of items)delete n[r.id];return n});const list=items.filter(r=>r.evidence),ids=list.map(r=>r.id)
   setChecking(c=>[...c,...ids])
@@ -82,7 +87,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const shown=list.filter(r=>kind==='all'||r.kind===kind)
  // A card that names another waiting document (e.g. a credit note naming its invoice) gets a button to jump there.
  const relatedTo=(r:ReviewItem)=>rows.find(x=>x.id!==r.id&&String(x.reference||'').length>=4&&x.reference!=='Review request'&&`${r.explanation||''} ${r.warning||''}`.includes(x.reference))
- const goTo=(r:ReviewItem)=>{setTab(r.exception?'needs':'ready');setKind('all');setOpen(r.id);setTimeout(()=>document.getElementById(`card-${r.id}`)?.scrollIntoView({behavior:'smooth',block:'start'}),80)}
+ const goTo=(r:ReviewItem)=>{markSeen(r.id);setTab(r.exception?'needs':'ready');setKind('all');setOpen(r.id);setTimeout(()=>document.getElementById(`card-${r.id}`)?.scrollIntoView({behavior:'smooth',block:'start'}),80)}
  useEffect(()=>{setKind('all')},[tab])
  useEffect(()=>{if(!needs.length&&ready.length&&tab==='needs')setTab('ready')},[needs.length,ready.length])
 
@@ -167,7 +172,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      <button className="ui-btn ui-btn--sm" onClick={()=>fileRef.current?.click()}>Upload again</button>
     </div></div>):<div className="ui-empty">Nothing failed. Every file was read.</div>)
    :shown.length?shown.map((r,i)=><InboxRow key={r.id} item={r} index={i} open={open===r.id} done={tab==='done'} exported={exported.has(r.id)}
-     onToggle={()=>setOpen(o=>o===r.id?'':r.id)}
+     onToggle={()=>{markSeen(r.id);setOpen(o=>o===r.id?'':r.id)}} fresh={tab!=='done'&&isFresh(r)}
      onReview={()=>setDrawer(r)}
      onApprove={()=>approveReview(r.id,true)}
      onReject={reason=>rejectReview(r.id,reason)}
@@ -182,7 +187,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules,related,onGoTo}:{related?:ReviewItem;onGoTo?:(r:ReviewItem)=>void;item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string,tapped?:boolean)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,fresh,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules,related,onGoTo}:{related?:ReviewItem;onGoTo?:(r:ReviewItem)=>void;fresh?:boolean;item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string,tapped?:boolean)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
@@ -215,7 +220,8 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
     <span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{title}</span>
     <span style={{display:'block',fontSize:13,color:'var(--muted)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{fontWeight:500,color:'var(--ink)'}}>{singularFor(item.kind)}</b> · {issue}</span>
    </span>
-   {item.updated&&<span className="ui-updated">{item.updated==='answer'?'Updated after your answer':'AI checked again'}</span>}
+   {working?<span className="ui-state ui-state--busy" aria-label="AI is processing this card"><Loader2 size={12} className="ui-spin"/>Processing</span>
+   :fresh&&!done?<span className="ui-state ui-state--done" title={item.updated==='answer'?'Updated after your answer':item.updated?'AI checked again':'AI finished reading this file'}>Done</span>:null}
    <span className="ui-small ui-item__date" style={{color:'var(--faint)',flex:'none',width:118,textAlign:'right'}} title={item.date?`Document date ${item.date}`:undefined}>{whenAdded(item.queuedAt)}</span>
    <span className="ui-mono" style={{fontSize:14,flex:'none',width:120,textAlign:'right'}}>{item.amount?money(item.amount,item.currency):''}</span>
    <span className={`ui-dot ${item.exception&&!done?'ui-dot--accent ui-pulse':''}`} style={{marginLeft:8}} aria-label={status}/>

@@ -661,3 +661,8 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 @media (max-width: 860px) { .ui-updated { display: none; } }
 /* An error that belongs to one card, under its buttons */
 .ui-card-error { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--danger-soft); color: #b3321f; font-size: 13px; }
+
+/* Card status in the row: AI is working on it, or finished and not opened yet */
+.ui-state { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 999px; white-space: nowrap; margin: 0 6px; }
+.ui-state--busy { color: #1f2de6; background: rgba(31,45,230,.08); }
+.ui-state--done { color: #1d7a52; background: rgba(47,158,111,.12); }
