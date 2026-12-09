@@ -69,8 +69,10 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const needs=rows.filter(r=>r.exception),ready=rows.filter(r=>!r.exception)
  // Rejected by a person or by AI (duplicates). Cards replaced by an answer are not shown.
  const rejected=useMemo(()=>[
-  ...state.cases.filter(c=>c.status==='rejected'&&c.rejectionReason!=='Replaced after your answer.').map(c=>{const d=(c.actions.find(a=>a.type==='document')?.payload||{}) as Record<string,unknown>;return{id:c.id,name:c.filename||String(d.reference||'Document'),detail:[d.party||c.fields.party,d.reference||c.fields.reference].filter(Boolean).join(' · '),reason:c.rejectionReason||'',at:c.queuedAt}}),
-  ...state.documents.filter(d=>d.status==='rejected').map(d=>({id:d.id,name:d.evidence.split('/').pop()||d.reference,detail:`${d.party} · ${d.reference}`,reason:d.note,at:d.date}))
+  ...state.cases.filter(c=>c.status==='rejected'&&c.rejectionReason!=='Replaced after your answer.').map(c=>{const d=(c.actions.find(a=>a.type==='document')?.payload||{}) as Record<string,unknown>;return{id:c.id,name:c.filename||String(d.reference||'Document'),detail:[d.party||c.fields.party,d.reference||c.fields.reference].filter(Boolean).join(' · '),reason:c.rejectionReason||'',at:c.queuedAt,
+   party:String(d.party||c.fields.party||''),reference:String(d.reference||c.fields.reference||''),date:String(d.date||c.fields.date||''),amount:Number(d.amount||c.fields.amount||0),currency:String(d.currency||c.fields.currency||'MYR'),evidence:c.evidence||String(d.evidence||''),mime:c.mimeType||'',filename:c.filename||''}}),
+  ...state.documents.filter(d=>d.status==='rejected').map(d=>({id:d.id,name:d.evidence.split('/').pop()||d.reference,detail:`${d.party} · ${d.reference}`,reason:d.note,at:d.date,
+   party:d.party,reference:d.reference,date:d.date,amount:d.amount/100,currency:d.currency,evidence:d.evidence,mime:'',filename:d.evidence.split('/').pop()||''}))
  ].sort((a,b)=>String(b.at).localeCompare(String(a.at))),[state.cases,state.documents])
  const readyToExport=done.filter(d=>!exported.has(d.id)).length
  const total=readyToExport+rows.length
@@ -158,10 +160,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   {learned.map(r=><div key={r} className="ui-learned ui-rise"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span className="ui-grow"><small>Remember this for next time?</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveRule(r).then(ok=>{if(ok)setLearned(l=>l.filter(x=>x!==r))})}>Save rule</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="No thanks" onClick={()=>setLearned(l=>l.filter(x=>x!==r))}><X size={15}/></button></div>)}
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
-   {tab==='rejected'?(rejected.length?rejected.map((r,i)=><div key={r.id} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
-     <span className="ui-icon-badge" style={{background:'var(--line)',color:'var(--muted)'}}><X size={14}/></span>
-     <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500}}>{r.name}</span><span className="ui-small ui-muted">{[r.detail,r.reason].filter(Boolean).join(' · ')}</span></span>
-    </div></div>):<div className="ui-empty">Nothing rejected.</div>)
+   {tab==='rejected'?(rejected.length?rejected.map((r,i)=><RejectedRow key={r.id} item={r} index={i} open={open===r.id} onToggle={()=>setOpen(o=>o===r.id?'':r.id)}/>):<div className="ui-empty">Nothing rejected.</div>)
    :tab==='failed'?(failed.length?failed.map((f,i)=><div key={i} className="ui-item ui-rise" style={{animationDelay:`${i*.04}s`}}><div className="ui-item__row" style={{cursor:'default'}}>
      <span className="ui-icon-badge" style={{background:'var(--danger-soft)',color:'#b3321f'}}>!</span>
      <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500}}>{f.name}</span><span className="ui-small ui-muted">{f.reason}</span></span>
@@ -278,6 +277,44 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {(err||outsideError)&&<div className="ui-card-error" role="alert">{err||outsideError}</div>}
      {!done&&related&&onGoTo&&<div className="ui-row"><button className="ui-btn ui-btn--soft ui-btn--sm" onClick={()=>onGoTo(related)}>Go to {related.reference}</button></div>}
     </>}
+   </div>
+  </div>}
+ </div>
+}
+
+/** A rejected card: tap to open the original file and see why it was rejected. */
+function RejectedRow({item,index,open,onToggle}:{item:{id:string;name:string;detail:string;reason:string;party:string;reference:string;date:string;amount:number;currency:string;evidence:string;mime:string;filename:string};index:number;open:boolean;onToggle:()=>void}){
+ const [url,setUrl]=useState<string>(),[big,setBig]=useState(false)
+ const phone=usePhoneView()
+ useEffect(()=>{let live=true;if(open&&item.evidence)void evidenceUrl(item.evidence).then(u=>{if(live)setUrl(u)});return()=>{live=false}},[open,item.evidence])
+ const kindOfFile=item.mime||(/\.pdf$/i.test(item.filename)?'application/pdf':/\.(jpe?g|png|webp|heic)$/i.test(item.filename)?'image/':'')
+ return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${index*.04}s`}}>
+  <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
+   <span className="ui-icon-badge" style={{background:'var(--line)',color:'var(--muted)'}}><X size={14}/></span>
+   <span style={{flex:1,minWidth:0}}><span style={{display:'block',fontSize:15,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.name}</span><span className="ui-small ui-muted" style={{display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:open?'normal':'nowrap'}}>{[item.detail,item.reason].filter(Boolean).join(' · ')}</span></span>
+   {item.amount>0&&<span className="ui-mono" style={{fontSize:14,flex:'none',textAlign:'right'}}>{money(item.amount,item.currency)}</span>}
+  </button>
+  {open&&<div className="ui-item__body ui-rise">
+   <div className="ui-preview ui-preview--doc">
+    {url&&kindOfFile.startsWith('image/')?<img src={url} alt={`Original ${item.filename}`}/>
+    :url&&kindOfFile==='application/pdf'?(phone?<PdfPages url={url} title={`Original ${item.filename}`} maxPages={3}/>:<iframe src={`${url}#toolbar=0&view=FitH`} title={`Original ${item.filename}`}/>)
+    :<div className="ui-paper"><div className="ui-small ui-muted">{item.evidence?(url?'Preview not available. Tap Open.':'Loading file…'):'No file stored'}</div></div>}
+    {url&&<div className="ui-preview__tools">
+     <button className="ui-btn ui-btn--white ui-btn--sm" onClick={()=>setBig(true)}><Maximize2 size={13}/>Expand</button>
+     <a className="ui-btn ui-btn--white ui-btn--sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open</a>
+    </div>}
+   </div>
+   {big&&item.evidence&&<DocViewer evidence={item.evidence} title={item.filename||item.name} onClose={()=>setBig(false)}/>}
+   <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:14}}>
+    <div className="ui-row"><span className="ui-tag">Rejected</span></div>
+    <dl className="ui-fields">
+     {item.party&&<><dt>Party</dt><dd>{item.party}</dd></>}
+     {item.reference&&<><dt>Reference</dt><dd>{item.reference}</dd></>}
+     {item.date&&<><dt>Date</dt><dd>{item.date}</dd></>}
+     {item.amount>0&&<><dt>Amount</dt><dd className="ui-mono">{money(item.amount,item.currency)}</dd></>}
+     {item.filename&&<><dt>File</dt><dd>{item.filename}</dd></>}
+     {item.reason&&<><dt>Reason</dt><dd>{clean(item.reason)}</dd></>}
+    </dl>
    </div>
   </div>}
  </div>
