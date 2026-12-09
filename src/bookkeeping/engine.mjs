@@ -187,7 +187,10 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   assert(!s.closedThrough||d.date>s.closedThrough,'The document period is closed.');
   assert(d.evidence.trim(),'Add a source document reference or evidence note before approval.');
   if(['sales-credit','purchase-credit'].includes(d.kind)) {
-   const original=approved(s,d.originalId);assert(original.kind===(d.kind==='sales-credit'?'sales-invoice':'purchase-invoice'),'Select the matching original invoice.');
+   const linked=d.originalId?s.documents.find(x=>x.id===d.originalId):null;
+   assert(linked,`Approve the original invoice first, then press Check again so this ${d.kind==='sales-credit'?'credit note':'supplier credit note'} links to it.`);
+   assert(linked.status==='approved',`Approve invoice ${linked.reference||''} first, then approve this credit note.`.replace('  ',' '));
+   const original=linked;assert(original.kind===(d.kind==='sales-credit'?'sales-invoice':'purchase-invoice'),'Select the matching original invoice.');
    assert(original.party.toLowerCase()===d.party.toLowerCase() && original.currency===d.currency,'Original invoice party/currency mismatch.');
    assert(d.date>=original.date,'Credit date cannot precede the original invoice.');
    const prior=s.documents.filter(c=>c.status==='approved'&&c.originalId===original.id).reduce((n,c)=>n+c.amount,0);

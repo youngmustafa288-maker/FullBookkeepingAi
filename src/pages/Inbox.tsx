@@ -78,6 +78,9 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const list=tab==='needs'?needs:tab==='ready'?ready:tab==='done'?done:[]
  const kinds=[...new Set(list.map(r=>r.kind))]
  const shown=list.filter(r=>kind==='all'||r.kind===kind)
+ // A card that names another waiting document (e.g. a credit note naming its invoice) gets a button to jump there.
+ const relatedTo=(r:ReviewItem)=>rows.find(x=>x.id!==r.id&&String(x.reference||'').length>=4&&x.reference!=='Review request'&&`${r.explanation||''} ${r.warning||''}`.includes(x.reference))
+ const goTo=(r:ReviewItem)=>{setTab(r.exception?'needs':'ready');setKind('all');setOpen(r.id);setTimeout(()=>document.getElementById(`card-${r.id}`)?.scrollIntoView({behavior:'smooth',block:'start'}),80)}
  useEffect(()=>{setKind('all')},[tab])
  useEffect(()=>{if(!needs.length&&ready.length&&tab==='needs')setTab('ready')},[needs.length,ready.length])
 
@@ -171,7 +174,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReject={reason=>rejectReview(r.id,reason)}
      onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,sourceText:r.sourceText,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('AI is still busy with other files. Send your answer again in a moment.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))setLearned(l=>l.includes(rule)?l:[...l,rule])})}
      onSaveRule={saveRule}
-     onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} outsideError={cardErrors[r.id]||''}
+     onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} related={relatedTo(r)} onGoTo={goTo} outsideError={cardErrors[r.id]||''}
      busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
     />)
    :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
@@ -180,7 +183,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  </>
 }
 
-function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules}:{item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string,tapped?:boolean)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
+function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onReject,onReply,onSaveRule,onRecheck,checking,outsideError,busy,chart,rules,related,onGoTo}:{related?:ReviewItem;onGoTo?:(r:ReviewItem)=>void;item:ReviewItem&{kind:string};index:number;open:boolean;done:boolean;exported:boolean;onToggle:()=>void;onReview:()=>void;onApprove:()=>Promise<void>;onReject:(reason:string)=>Promise<void>;onReply:(text:string,tapped?:boolean)=>Promise<unknown>;onSaveRule:(rule:string)=>Promise<unknown>;onRecheck:()=>void;checking:boolean;outsideError:string;busy:boolean;chart:string;rules:string[]}){
  const [url,setUrl]=useState<string>(),[reply,setReply]=useState(''),[big,setBig]=useState(false),[approving,setApproving]=useState(false)
  const phone=usePhoneView()
  // Cards the AI couldn't name yet show the file name instead of "Bookkeeping case".
@@ -205,7 +208,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const issue=item.exception?(firstLine(item.missing?.[0]||item.warning)||'AI has a question.'):done?status:firstLine(item.explanation)
  const kindOfFile=item.attachmentMimeType||(/\.pdf$/i.test(item.filename)?'application/pdf':/\.(jpe?g|png|webp)$/i.test(item.filename)?'image/':'')
  const notes=[...(item.missing||[]),...(item.missing?.length?[]:(item.warning?[item.warning]:[]))].map(clean).filter(Boolean).slice(0,3)
- return <div className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
+ return <div id={`card-${item.id}`} className={`ui-item ui-rise ${open?'open':''}`} style={{animationDelay:`${.05+index*.04}s`}}>
   <button className="ui-item__row" onClick={onToggle} aria-expanded={open}>
    <span className="ui-icon-badge">{(title.match(/[a-z]/i)?.[0]||'?').toUpperCase()}</span>
    <span style={{flex:1,minWidth:0}}>
@@ -272,6 +275,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
       <form className="ui-row" onSubmit={e=>{e.preventDefault();const r=why.trim();if(!r)return;void attempt(()=>onReject(r)).then(()=>{setRejecting(false);setWhy('')})}}><input className="ui-input" style={{width:170}} value={why} onChange={e=>setWhy(e.target.value)} placeholder="Other reason" aria-label="Other reason"/></form>
      </div>}
      {(err||outsideError)&&<div className="ui-card-error" role="alert">{err||outsideError}</div>}
+     {!done&&related&&onGoTo&&<div className="ui-row"><button className="ui-btn ui-btn--soft ui-btn--sm" onClick={()=>onGoTo(related)}>Go to {related.reference}</button></div>}
     </>}
    </div>
   </div>}
