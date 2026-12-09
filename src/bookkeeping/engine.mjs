@@ -153,6 +153,16 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
    // A payment linked to an invoice that isn't in the books yet (e.g. last month's invoice) is still recorded;
    // it stays unallocated and can be matched once that invoice is approved.
    if(a.type==='allocate'){try{s=applyAction(s,{id:actionId,type:a.type,payload},actor,now)}catch(e){skipped.push(e instanceof Error?e.message:String(e))}continue}
+   // Bank match from the AI: approving the card is the reviewer's reason when account, exact amount and date (±3 days) agree.
+   // A match that can't be made never blocks the receipt itself: the bank line stays open to match later.
+   if(a.type==='bank-match'){
+    if(!String(payload.reviewNote||'').trim()){
+     const bank=s.bankRows.find(b=>b.id===payload.bankId),doc=s.documents.find(d=>d.id===payload.documentId);
+     if(bank&&doc&&Math.abs(Date.parse(bank.date)-Date.parse(doc.date))<=3*86400000)payload.reviewNote=`Approved from card: same account and amount; bank ${bank.date} "${bank.reference}".`.slice(0,200);
+    }
+    try{s=applyAction(s,{id:actionId,type:a.type,payload},actor,now)}catch(e){skipped.push(`Bank line not matched: ${e instanceof Error?e.message:String(e)}`)}
+    continue;
+   }
    s=applyAction(s,{id:actionId,type:a.type,payload},actor,now);
    if(a.type==='document'){
     // A credit note for an invoice that was already paid: release that much of the payment first,
