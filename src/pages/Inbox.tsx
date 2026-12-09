@@ -172,10 +172,10 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={()=>approveReview(r.id,true)}
      onReject={reason=>rejectReview(r.id,reason)}
-     onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,sourceText:r.sourceText,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('AI is still busy with other files. Send your answer again in a moment.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))setLearned(l=>l.includes(rule)?l:[...l,rule])})}
+     onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,sourceText:r.sourceText,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('Could not send the answer. Try again.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))setLearned(l=>l.includes(rule)?l:[...l,rule])})}
      onSaveRule={saveRule}
      onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} related={relatedTo(r)} onGoTo={goTo} outsideError={cardErrors[r.id]||''}
-     busy={busy||processing} chart={state.contexts.glCodes} rules={rules}
+     busy={checking.includes(r.id)} chart={state.contexts.glCodes} rules={rules}
     />)
    :<div className="ui-empty">{tab==='needs'?'All clear. Nothing needs you right now.':tab==='ready'?'Nothing waiting for approval.':'No approved documents yet.'}</div>}
   </div>
@@ -190,6 +190,7 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
  const title=item.party&&item.party!=='Bookkeeping case'?item.party:(item.filename||'').replace(/\.[a-z0-9]+$/i,'')||'Document'
  const [rejecting,setRejecting]=useState(false),[why,setWhy]=useState(''),[sent,setSent]=useState('')
  const [err,setErr]=useState('')
+ const working=Boolean(sent)||busy // only this card's own AI work locks this card
  // Errors show on the card they belong to, under its buttons.
  const attempt=(f:()=>Promise<unknown>)=>{setErr('');setApproving(true);return f().catch(e=>setErr(e instanceof Error?e.message:'That did not work.')).finally(()=>setApproving(false))}
  const answer=(t:string,tapped=false)=>{setErr('');setSent(t);setReply('');void onReply(t,tapped).catch(e=>setErr(e instanceof Error?e.message:'Could not send the answer.')).finally(()=>setSent(''))}
@@ -257,16 +258,16 @@ function InboxRow({item,index,open,done,exported,onToggle,onReview,onApprove,onR
      {said.some(l=>/^\d+[.)]\s/.test(l))&&<ol>{said.filter(l=>/^\d+[.)]\s/.test(l)).map((l,i)=><li key={i}>{l.replace(/^\d+[.)]\s*/,'')}</li>)}</ol>}
     </div></div>}
     {!done&&notes.length>0&&<ul className="ui-ai-missing">{notes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
-    {item.exception&&!done&&!sent&&(item.options||[]).length>0&&<div className="ui-answers">{item.options!.map(o=><button key={o} type="button" className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>answer(o,true)}>{o}</button>)}</div>}
-    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim())answer(reply.trim())}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={busy}/><button className="ui-send" type="submit" disabled={busy||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
+    {item.exception&&!done&&!sent&&(item.options||[]).length>0&&<div className="ui-answers">{item.options!.map(o=><button key={o} type="button" className="ui-btn ui-btn--soft ui-btn--sm" disabled={working} onClick={()=>answer(o,true)}>{o}</button>)}</div>}
+    {item.exception&&!done&&<form className="ui-composer" onSubmit={e=>{e.preventDefault();if(reply.trim())answer(reply.trim())}}><input value={reply} onChange={e=>setReply(e.target.value)} placeholder="Answer the AI, e.g. yes it's a part payment" aria-label="Answer the AI" disabled={working}/><button className="ui-send" type="submit" disabled={working||!reply.trim()} aria-label="Send answer"><ArrowUp size={16}/></button></form>}
     {sent&&<div className="ui-thread"><div className="ui-thread__msg ui-thread__msg--you">{sent}</div><div className="ui-small ui-muted">AI is checking your answer…</div></div>}
     {done?<div className="ui-row"><button className="ui-btn ui-btn--sm" onClick={onReview}>Details</button></div>
     :<>
      <div className="ui-row">
-      <button className="ui-btn ui-btn--dark" disabled={approving||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>void attempt(onApprove)}>Approve</button>
+      <button className="ui-btn ui-btn--dark" disabled={approving||working||!item.actions?.length} title={item.actions?.length?(item.exception?'Approve as the AI proposed it':'Approve'):'Nothing to approve. Answer the AI or reject it.'} onClick={()=>void attempt(onApprove)}>Approve</button>
       <button className="ui-btn ui-btn--sm" disabled={approving} onClick={()=>setRejecting(r=>!r)}>Reject</button>
       <button className="ui-btn ui-btn--sm" onClick={onReview}>Full review</button>
-      {item.exception&&item.evidence&&<button className="ui-btn ui-btn--sm" disabled={busy||checking} onClick={onRecheck} title="Read the file again with the current Client setup">{checking?<><Loader2 size={14} className="ui-spin"/>Checking…</>:'Check again'}</button>}
+      {item.exception&&item.evidence&&<button className="ui-btn ui-btn--sm" disabled={working} onClick={onRecheck} title="Read the file again with the current Client setup">{checking?<><Loader2 size={14} className="ui-spin"/>Checking…</>:'Check again'}</button>}
       {rule&&!rules.includes(rule)&&<button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void onSaveRule(rule)} title="Save as a rule for this client">Save rule: {item.party} → {debitAccount?.code}</button>}
      </div>
      {rejecting&&<div className="ui-row ui-reject">

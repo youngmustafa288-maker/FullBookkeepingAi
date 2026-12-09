@@ -46,6 +46,14 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   else if(replaces)await rejectReview(replaces,`No entry needed: ${String(result.message).split('\n')[0].slice(0,160)}`).catch(()=>{})
   return result as Record<string,unknown>
  }
+ /** Reads one file (OCR, then AI) and makes its card. Used by uploads and by "Check again" on a single card. */
+ const readFile=async(file:File,task:string,note:string,replaces:string,onChecking?:()=>void)=>{
+  const ready=await readyForUpload(file)
+  const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
+  sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
+  onChecking?.()
+  return await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note,sourceText:String((extracted.data as {rawText?:unknown})?.rawText||'').slice(0,4000)},false,replaces)
+ }
  const upload=async(input:FileList|File[],task='auto',note='',replaceIds:string[]=[])=>{
   note=note.trim().slice(0,1000)
   if(busy.current)return
@@ -62,11 +70,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
    if(!new RegExp(`\\.(${acceptedFiles.replace(/\./g,'').split(',').join('|')})$`,'i').test(file.name)){fail('Use PDF, JPG, PNG, WebP, HEIC, CSV, XLSX or text.');return}
    try{
     setStage(lanes>1?`Reading ${lanes} files at a time`:`Reading ${file.name}`);mark(i,{status:'reading'})
-    const ready=await readyForUpload(file)
-    const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
-    sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
-    if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})
-    const result=await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note,sourceText:String((extracted.data as {rawText?:unknown})?.rawText||'').slice(0,4000)},false,replaceIds[i]||'')
+    const result=await readFile(file,task,note,replaceIds[i]||'',()=>{if(lanes===1)setStage(`Checking ${file.name}`);mark(i,{status:'checking'})})
     mark(i,describe(result))
    }catch(e){fail(e instanceof Error?e.message:'Could not read this file.')}
   }
@@ -85,7 +89,15 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  }
  /** Reads cards again from their original files, e.g. after Client setup changed. Each file is its own AI call. */
  const recheck=async(items:{id:string;evidence?:string;filename:string;mimeType?:string}[])=>{
-  if(busy.current)return
+  // One card: read it on its own, so other cards and uploads keep working at the same time.
+  if(items.length===1){
+   const item=items[0],url=await evidenceUrl(item.evidence,600)
+   if(!url)throw Error('The original file for this card could not be opened. Upload it again.')
+   const blob=await (await fetch(url)).blob()
+   await readFile(new File([blob],item.filename||'document.pdf',{type:item.mimeType||blob.type}),'auto','',item.id)
+   return
+  }
+  if(busy.current)throw Error('AI is reading other files. Try again when it finishes.')
   const files:File[]=[],ids:string[]=[]
   for(const item of items.slice(0,50)){
    try{
@@ -98,17 +110,19 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   await upload(files,'auto','',ids)
  }
  const send=async(text:string,task='auto',extra?:unknown)=>{
-  if(busy.current||!text.trim())return undefined
-  busy.current=true;setProcessing(true);setStage('Thinking')
+  if(!text.trim())return undefined
   const answering=(extra as {answering_case?:{id:string;evidence?:string;filename?:string;mimeType?:string;userNote?:string;sourceText?:string;thread?:{from:'ai'|'you';text:string}[]}}|undefined)?.answering_case
+  // An answer to one card is about that file only: no other files or earlier chat go with it.
+  // It runs on its own, so you can answer or approve other cards while AI works on this one.
+  if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||'',sourceText:answering.sourceText,thread:answering.thread}:{evidence:'',filename:'',mimeType:'',thread:answering.thread},false,answering.id)
+  if(busy.current)return undefined
+  busy.current=true;setProcessing(true);setStage('Thinking')
   // Answers typed on a document card stay on the card; only the chat box talks in the chat.
-  if(!answering)push({role:'user',content:text.trim()})
+  push({role:'user',content:text.trim()})
   try{
-   // An answer to one card is about that file only: no other files or earlier chat go with it.
-   if(answering)return await ask(task,{answer:text.trim(),...(extra as object)},answering.evidence?{evidence:answering.evidence,filename:answering.filename||'',mimeType:answering.mimeType||'',note:answering.userNote||'',sourceText:answering.sourceText,thread:answering.thread}:{evidence:'',filename:'',mimeType:'',thread:answering.thread},false,answering.id)
    return await ask(task,{related_sources:sources.current,...(extra&&typeof extra==='object'?extra:{})},undefined,true,'',true)
   }
-  catch(e){if(answering)throw e;push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
+  catch(e){push({role:'assistant',content:e instanceof Error?`Sorry, that failed: ${e.message}`:'Sorry, that failed.'});return undefined}
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
  return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,recheck,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>
