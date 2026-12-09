@@ -18,6 +18,11 @@ const pending:File[]=[]
 export function queueSetupFiles(files:File[]){pending.push(...files);window.dispatchEvent(new Event('bookai:setup-files'))}
 export function takeSetupFiles(){return pending.splice(0)}
 
+/** Which Client setup row to open next time the page shows (e.g. 'rules' from the Inbox). */
+let setupSection=''
+export function openSetupSection(id:string){setupSection=id}
+export function takeSetupSection(){const s=setupSection;setupSection='';return s||null}
+
 /** Documents dropped anywhere wait in the Inbox so the user can add a note before AI reads them. */
 const inboxPending:File[]=[]
 export function queueInboxFiles(files:File[]){inboxPending.push(...files);window.dispatchEvent(new Event('bookai:inbox-files'))}
