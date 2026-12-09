@@ -1,6 +1,7 @@
 import {createContext,useContext,useEffect,useState,useRef,type ReactNode} from 'react'
 import {applyAction,newState,type BookState} from './engine.mjs'
 import {supabase} from '../lib/supabase'
+import {fetchRetry} from '../lib/api'
 import {clients as exampleClients} from '../data/mockData'
 import type {Client} from '../types'
 // Demo mode (no sign-in, data in this browser) only exists on a developer's machine. The live site always needs a login.
@@ -16,7 +17,7 @@ function localClients():Client[]{try{return JSON.parse(localStorage.getItem(loca
 function load(id:string):BookState { try { const text=localStorage.getItem(key(id));if(text){const value=JSON.parse(text);if(value.version===1)return {...newState(),...value}} }catch{/* Keep an invalid saved file intact; start an empty in-memory workspace. */}return newState() }
 async function request(body?:unknown) {
  const {data:{session}}=await supabase.auth.getSession();if(!session)throw Error('Sign in before accessing company records.')
- const response=await fetch('/api/bookkeeping',{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},...(body?{body:JSON.stringify(body)}:{})});
+ const response=await fetchRetry('/api/bookkeeping',{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},...(body?{body:JSON.stringify(body)}:{})});
  const text=await response.text();
  let data:any;
  try{data=JSON.parse(text)}catch{throw Error(response.ok?'Invalid response from server.':`Server error (${response.status}): ${text.slice(0,120)}`)}

@@ -12,6 +12,7 @@ export const financialKinds:string[];
 export function minor(value:string|number):number;
 export function major(value:number):string;
 export function newState():BookState;
+export function findCreditOriginal(state:BookState,doc:any,hints?:string,guess?:boolean):any;
 export function openAmount(state:BookState,id:string,asOf?:string):number;
 export function candidates(state:BookState,row:BankRow):Document[];
 export function summary(state:BookState,asOf?:string,currency?:string):{receivables:number;payables:number;unallocatedReceipts:number;unallocatedPayments:number;staffPayables:number;unallocatedReimbursements:number;pending:number;disputes:number;unmatched:number};

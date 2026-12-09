@@ -17,6 +17,28 @@ function assert(ok,msg) { if(!ok) throw Error(msg); }
 function date(value) { assert(/^\d{4}-\d{2}-\d{2}$/.test(value||'') && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value,'Use a valid YYYY-MM-DD date.'); return value; }
 function required(value,label) { assert(typeof value==='string' && value.trim().length>0 && value.length<=200,`${label} is required (maximum 200 characters).`); return value.trim(); }
 function approved(s,id) { const d=s.documents.find(d=>d.id===id); assert(d?.status==='approved','Choose an approved document.'); return d; }
+// Text the AI wrote about a case (notes, messages, journal descriptions). Used to find the invoice a credit note refers to.
+function caseHints(c){return [c?.message,c?.fields?.note,c?.fields?.originalId,c?.fields?.sourceText,...(c?.actions||[]).flatMap(a=>[a.payload?.note,a.payload?.description,a.payload?.originalId])].filter(Boolean).map(String).join(' ')}
+// Finds the approved original invoice for a credit note. The AI often gives the invoice number (e.g. "ST-88390")
+// instead of the internal ID, or only mentions it in a note, so match by ID, then reference, then the only sensible choice.
+export function findCreditOriginal(s,doc,hints='',guess=true){
+ const kind=doc.kind==='sales-credit'?'sales-invoice':'purchase-invoice';
+ const byId=s.documents.find(d=>d.id===doc.originalId&&d.status==='approved');if(byId)return byId;
+ const pool=s.documents.filter(d=>d.status==='approved'&&d.kind===kind&&d.party.toLowerCase()===String(doc.party||'').toLowerCase()&&d.currency===doc.currency);
+ const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const ref=norm(doc.originalId);
+ if(ref){const hit=pool.filter(d=>norm(d.reference)===ref);if(hit.length===1)return hit[0];}
+ const text=norm(`${doc.originalId||''} ${doc.note||''} ${hints}`);
+ const named=pool.filter(d=>norm(d.reference).length>=3&&text.includes(norm(d.reference)));
+ if(named.length===1)return named[0];
+ if(!guess)return null;
+ if(!named.length&&pool.length===1)return pool[0];
+ const dated=(named.length?named:pool).filter(d=>!doc.date||d.date<=doc.date);
+ if(dated.length===1)return dated[0];
+ const open=dated.filter(d=>openAmount(s,d.id)>=doc.amount);
+ if(open.length===1)return open[0];
+ return null;
+}
 export function openAmount(s,id,asOf='9999-12-31') {
  const d=s.documents.find(d=>d.id===id); if(!d || d.status!=='approved' || d.date>asOf) return 0;
  let used=s.allocations.filter(a=>(a.invoiceId===id||a.paymentId===id) && a.date<=asOf).reduce((v,a)=>v+a.amount-(s.reversals||[]).filter(r=>r.allocationId===a.id&&r.date<=asOf).reduce((n,r)=>n+r.amount,0),0);
@@ -53,6 +75,12 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   const caseEvidence=String(p.evidence||'').slice(0,2000);
   if(caseEvidence)for(const a of actions)if(['document','journal'].includes(a.type)&&a.payload&&!String(a.payload.evidence||'').trim())a.payload={...a.payload,evidence:caseEvidence};
   const fields=p.fields&&typeof p.fields==='object'?p.fields:{};
+  // Link a credit note to its invoice now, so the card shows the link and Approve works first time.
+  const hints=caseHints({message:p.message,fields,actions});
+  for(const a of actions)if(a.type==='document'&&['sales-credit','purchase-credit'].includes(a.payload.kind)&&!s.documents.some(d=>d.id===a.payload.originalId)){
+   let amount=0;try{amount=minor(String(a.payload.amount).replace(/,/g,''))}catch{/* checked on approval */}
+   const found=findCreditOriginal(s,{...a.payload,amount},hints,false);if(found)a.payload={...a.payload,originalId:found.id};
+  }
   const proposalIssues=journalProposalIssues(s,actions,id,minor);
   s.cases.push({id,proposalIssues,reviewNote:'',workflow:['receipt','invoice','purchase-expenses','sales-collections','claims-petty-cash','payroll-inputs','bank-reconciliation','reporting'].includes(p.workflow)?p.workflow:'purchase-expenses',message:String(p.message||''),actions,fields:structuredClone(fields),warnings:Array.isArray(p.warnings)?p.warnings.map(String):[],missing:Array.isArray(p.missing)?p.missing.map(String):[],blocked:Boolean(p.blocked)||!actions.length||(Array.isArray(p.missing)&&p.missing.length>0)||proposalIssues.length>0,reviewed:false,status:'pending',confidence:typeof p.confidence==='number'?Math.min(100,Math.max(0,p.confidence)):null,evidence:String(p.evidence||''),filename:String(p.filename||'Chat proposal'),mimeType:String(p.mimeType||''),queuedAt:now});
  } else if(type==='edit-case') {
@@ -132,12 +160,8 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
     const doc=s.documents.find(d=>d.id===actionId);
     if(doc&&['sales-credit','purchase-credit'].includes(doc.kind)){
      const invoiceKind=doc.kind==='sales-credit'?'sales-invoice':'purchase-invoice';
-     let original=s.documents.find(d=>d.id===doc.originalId&&d.status==='approved');
-     if(!original){
-      const ref=String(doc.originalId||'').trim().toLowerCase();
-      const hits=s.documents.filter(d=>d.status==='approved'&&d.kind===invoiceKind&&d.party.toLowerCase()===doc.party.toLowerCase()&&d.currency===doc.currency&&(!ref||d.reference.toLowerCase()===ref));
-      if(hits.length===1){original=hits[0];doc.originalId=original.id;}
-     }
+     const original=findCreditOriginal(s,doc,caseHints(c));
+     if(original)doc.originalId=original.id;
      if(original){
       let short=doc.amount-openAmount(s,original.id),k=0;
       const links=s.allocations.filter(x=>x.invoiceId===original.id&&x.date<=doc.date).sort((x,y)=>y.date.localeCompare(x.date));
@@ -187,6 +211,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   assert(!s.closedThrough||d.date>s.closedThrough,'The document period is closed.');
   assert(d.evidence.trim(),'Add a source document reference or evidence note before approval.');
   if(['sales-credit','purchase-credit'].includes(d.kind)) {
+   if(!s.documents.some(x=>x.id===d.originalId)){const found=findCreditOriginal(s,d);if(found)d.originalId=found.id;}
    const linked=d.originalId?s.documents.find(x=>x.id===d.originalId):null;
    assert(linked,`Approve the original invoice first, then press Check again so this ${d.kind==='sales-credit'?'credit note':'supplier credit note'} links to it.`);
    assert(linked.status==='approved',`Approve invoice ${linked.reference||''} first, then approve this credit note.`.replace('  ',' '));
