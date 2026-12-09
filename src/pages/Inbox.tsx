@@ -8,7 +8,8 @@ import {DocViewer} from '../components/DocViewer'
 import {PdfPages,usePhoneView} from '../components/PdfPages'
 import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
-import {routeFiles,takeInboxFiles} from '../lib/setupFiles'
+import {openSetupSection,routeFiles,takeInboxFiles} from '../lib/setupFiles'
+import {RuleSuggestions} from '../components/RuleSuggestions'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
@@ -60,8 +61,6 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const fileRef=useRef<HTMLInputElement>(null),cameraRef=useRef<HTMLInputElement>(null)
  // Files wait here so the user can add a note before AI reads them.
  const [staged,setStaged]=useState<File[]>([]),[note,setNote]=useState('')
- // Rules the AI learned from the user's answers, waiting for a yes.
- const [learned,setLearned]=useState<string[]>([])
  const rules=readRules(state.contexts.policies)
  const saveRule=async(rule:string)=>{setProblem('');try{if(rules.includes(rule))return true;if(rules.length>=MAX_RULES)throw Error(`You have ${MAX_RULES} rules. Remove one in Client setup first.`);await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])});return true}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.');return false}}
 
@@ -162,7 +161,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
   {tab==='needs'&&needs.length>1&&<div className="ui-row" style={{justifyContent:'space-between'}}><span className="ui-small ui-muted">Changed Client setup? Let AI read these again.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy||processing} onClick={()=>checkAgain(needs)}>{checking.length>0?<><Loader2 size={14} className="ui-spin"/>Checking {checking.length}…</>:`Check all ${needs.length} again`}</button></div>}
-  {learned.map(r=><div key={r} className="ui-learned ui-rise"><span className="ui-ai-mark" aria-label="AI"><AiMark size={14}/></span><span className="ui-grow"><small>Remember this for next time?</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveRule(r).then(ok=>{if(ok)setLearned(l=>l.filter(x=>x!==r))})}>Save rule</button><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="No thanks" onClick={()=>setLearned(l=>l.filter(x=>x!==r))}><X size={15}/></button></div>)}
+  <RuleSuggestions onOpenRules={()=>{openSetupSection('rules');navigate('setup')}}/>
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
    {tab==='rejected'?(rejected.length?rejected.map((r,i)=><RejectedRow key={r.id} item={r} index={i} open={open===r.id} onToggle={()=>setOpen(o=>o===r.id?'':r.id)}/>):<div className="ui-empty">Nothing rejected.</div>)
@@ -176,7 +175,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      onReview={()=>setDrawer(r)}
      onApprove={()=>approveReview(r.id,true)}
      onReject={reason=>rejectReview(r.id,reason)}
-     onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,sourceText:r.sourceText,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('Could not send the answer. Try again.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))setLearned(l=>l.includes(rule)?l:[...l,rule])})}
+     onReply={(text,tapped)=>send(text,'auto',{answering_case:{id:r.id,question:r.explanation,party:r.party,reference:r.reference,fields:r.fields,actions:r.actions,evidence:r.evidence,filename:r.filename,mimeType:r.attachmentMimeType,userNote:r.userNote,sourceText:r.sourceText,thread:[...(r.thread||[]),...(r.explanation?[{from:'ai' as const,text:r.explanation}]:[]),{from:'you' as const,text}]}}).then(res=>{if(!res)throw Error('Could not send the answer. Try again.');const party=r.party&&r.party!=='Bookkeeping case'?r.party:'',ai=typeof res?.learned_rule==='string'?res.learned_rule.trim():'';const rule=ai||(tapped&&party&&!/reject/i.test(text)?`${party}: ${text}`:'');if(rule&&!rules.includes(rule))void act('rule-suggest',{text:rule,party,caseId:r.id},undefined,true).catch(()=>{})})}
      onSaveRule={saveRule}
      onRecheck={()=>checkAgain([r])} checking={checking.includes(r.id)} related={relatedTo(r)} onGoTo={goTo} outsideError={cardErrors[r.id]||''}
      busy={checking.includes(r.id)} chart={state.contexts.glCodes} rules={rules}

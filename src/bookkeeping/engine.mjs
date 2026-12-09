@@ -68,7 +68,7 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
  const id=required(action.id,'Action ID');
  if(s.audit.some(e=>e.id===id)) return previous; // Stable action id reused on network retry.
  const effective=p.date || now.slice(0,10);
- if(!['context','close-schedule','reopen','close','reject','stage-case','edit-case','reject-case','control-map','schedule','export'].includes(type)) { date(effective); assert(!s.closedThrough||effective>s.closedThrough,'This period is closed. Reopen it with a reason first.'); }
+ if(!['context','close-schedule','reopen','close','reject','stage-case','edit-case','reject-case','control-map','schedule','export','rule-suggest','rule-dismiss'].includes(type)) { date(effective); assert(!s.closedThrough||effective>s.closedThrough,'This period is closed. Reopen it with a reason first.'); }
  if(type==='stage-case') {
   const actions=validateCaseActions(p.actions||[]);
   // The uploaded file is the evidence for every entry in the proposal when the AI left it out.
@@ -345,6 +345,14 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   for(const d of documentIds)assert(s.documents.some(x=>x.id===d&&x.status==='approved'),'Export only approved documents.');
   for(const j of journalIds)assert(s.journals.some(x=>x.id===j),'Export only posted journals.');
   s.exports.push({id,software:p.software,documentIds,journalIds,files:Array.isArray(p.files)?p.files.map(String).slice(0,50):[],exportedAt:now,exportedBy:actor});
+ } else if(type==='rule-suggest') {
+  // A rule the AI learned from an answer, waiting for the user to save or dismiss it. Never sent to the AI.
+  const text=String(p.text||'').replace(/\s+/g,' ').trim();assert(text&&text.length<=200,'Rule text is required.');
+  s.ruleSuggestions=(s.ruleSuggestions||[]).filter(r=>r.text.toLowerCase()!==text.toLowerCase());
+  s.ruleSuggestions.push({id,text,party:String(p.party||'').slice(0,120),caseId:String(p.caseId||''),suggestedAt:now});
+  s.ruleSuggestions=s.ruleSuggestions.slice(-20);
+ } else if(type==='rule-dismiss') {
+  s.ruleSuggestions=(s.ruleSuggestions||[]).filter(r=>r.id!==p.id);
  } else if(type==='close-schedule') {
   const schedule=p.schedule;
   assert(schedule&&typeof schedule==='object'&&!Array.isArray(schedule),'Closing schedule is required.');

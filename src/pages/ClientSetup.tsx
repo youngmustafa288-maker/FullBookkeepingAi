@@ -9,7 +9,8 @@ import {ListViewer} from '../components/ListViewer'
 import {MAX_RULES,readRules,readSection,readSetting,softwareName,softwares,writeRules,writeSection,writeSetting} from '../lib/clientSettings'
 import {partyList} from '../lib/exporters'
 import {exportGuides} from '../lib/exportGuides'
-import {setupKindFromName,takeSetupFiles} from '../lib/setupFiles'
+import {setupKindFromName,takeSetupFiles,takeSetupSection} from '../lib/setupFiles'
+import {RuleSuggestions} from '../components/RuleSuggestions'
 import {glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
 
 type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
@@ -36,7 +37,7 @@ export function ClientSetup(){
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
- const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(null),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[showCols,setShowCols]=useState(false),[openingFile,setOpeningFile]=useState<File|null>(null),[openingOver,setOpeningOver]=useState(false)
+ const [rule,setRule]=useState(''),[advanced,setAdvanced]=useState(false),[howTo,setHowTo]=useState<ListKind|null>(null),[open,setOpen]=useState<string|null>(()=>takeSetupSection()),[viewing,setViewing]=useState<ListKind|null>(null),[viewingDraft,setViewingDraft]=useState(false),[dropTarget,setDropTarget]=useState<ListKind|null>(null),[showCols,setShowCols]=useState(false),[openingFile,setOpeningFile]=useState<File|null>(null),[openingOver,setOpeningOver]=useState(false)
  const openingInput=useRef<HTMLInputElement>(null)
  const openingJournal=state.journals.find(j=>j.kind==='opening'&&j.currency===(client?.currency||'MYR')),[more,setMore]=useState(false),[pickedSw,setPickedSw]=useState(software)
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
@@ -125,6 +126,8 @@ export function ClientSetup(){
  const keysDone=steps[3].ok
  const keySummary=keyAccounts.filter(k=>keys[k.id]).map(k=>`${k.label} ${keys[k.id]}`)
  const toggle=(id:string)=>setOpen(open===id?null:id)
+ // Opened from a link (e.g. "All rules" in the Inbox): bring that row into view.
+ useEffect(()=>{if(open)setTimeout(()=>document.querySelector(`[data-item="${open}"]`)?.scrollIntoView({behavior:'smooth',block:'center'}),120)},[])
  const listRows=(kind:ListKind):{columns:string[];rows:Record<string,string>[]}=>{
   if(kind==='gl')return {columns:['Code','Name','Type'],rows:accounts.map(a=>({Code:a.code,Name:a.name,Type:a.type}))}
   if(kind==='tax'){const rows=readSection(ctx.policies,'Tax codes').split(/\r?\n/).filter(l=>/^\|/.test(l)&&!/^\|\s*-|\|\s*Code\s*\|/.test(l)).map(l=>l.split('|').map(x=>x.trim()).filter(Boolean)).map(c=>({Code:c[0]||'',Description:c[1]||'',Rate:c[2]||''}));return {columns:['Code','Description','Rate'],rows}}
@@ -212,10 +215,11 @@ export function ClientSetup(){
 
    {listKinds.filter(k=>k.id==='tax').map(listItem)}
 
-   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"'}>
+   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={(state.ruleSuggestions?.length?`${state.ruleSuggestions.length} suggested by AI · `:'')+rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"'}>
     <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('rules')}>{rules.length?'Edit':'Add'}</button>
    </Row>
    {open==='rules'&&<div data-item="rules" className="ui-check-item__body">
+   <RuleSuggestions/>
    <div className="ui-filelist">{rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" disabled={busy} onClick={()=>setRules(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button></div>)}
     {!rules.length&&<div className="ui-empty">No rules yet.</div>}</div>
    {rules.length>=MAX_RULES&&<p className="ui-hint">{MAX_RULES} rules is the limit. Remove one to add another.</p>}
