@@ -1,7 +1,8 @@
 import {createContext,useContext,useMemo,useRef,type ReactNode} from 'react'
 import {findDuplicate} from '../lib/duplicates'
 import {useBookkeeping} from '../bookkeeping/context'
-import {openAmount,major,type Document,type ReviewCase} from '../bookkeeping/engine.mjs'
+import {openAmount,major,minor,type Document,type ReviewCase} from '../bookkeeping/engine.mjs'
+import {journalProposalIssues} from '../bookkeeping/proposal.mjs'
 import type {AuditEvent,GlCode,LedgerRecord,ReviewItem,VendorRule,Client,RecordType,WorkflowId} from '../types'
 const labels:Record<string,RecordType>={'sales-invoice':'Sales Invoice','purchase-invoice':'Purchase Invoice','customer-receipt':'Customer Receipt','supplier-payment':'Supplier Payment','expense-receipt':'Receipt','employee-claim':'Employee Claim','employee-reimbursement':'Reimbursement','sales-credit':'Sales Credit','purchase-credit':'Supplier Credit','customer-refund':'Customer Refund','supplier-refund':'Supplier Refund','miscellaneous':'Other Transaction'}
 function workflowFor(kind:string,category=''):Exclude<WorkflowId,'reporting'>{
@@ -24,11 +25,13 @@ export function AppProvider({children}:{children:ReactNode}){
  const latest=useRef(state);latest.current=state
  const value=useMemo<Value>(()=>{
   const docReview=(d:Document):ReviewItem=>({id:d.id,clientId:activeClientId,workflow:workflowFor(d.kind,d.category),reference:d.reference,party:d.party,amount:d.amount/100,currency:d.currency,date:d.date,confidence:null,queuedAt:state.audit.find(a=>a.id===d.id)?.timestamp||new Date().toISOString(),filename:d.evidence.split('/').pop()||'Evidence reference',evidence:d.evidence,attachmentMimeType:sourceMime(d.evidence),readOnly:d.status!=='pending',fields:{kind:d.kind,reference:d.reference,party:d.party,date:d.date,dueDate:d.dueDate||'',amount:major(d.amount),currency:d.currency,category:d.category,bankAccount:d.bankAccount,evidence:d.evidence,note:d.note},warning:!d.evidence?'Source evidence is required.':undefined})
+  // Pending cards are checked against today's books and rules, not a message saved when they arrived.
+  const liveIssues=(c:ReviewCase):string[]=>{try{return journalProposalIssues(state,c.actions,c.id,minor)}catch{return c.proposalIssues||[]}}
   const caseReview=(c:ReviewCase):ReviewItem=>{
    const first=c.actions.find(a=>a.type==='document')?.payload||{}
    const fields:Record<string,string|number>={}
    for(const [k,v]of Object.entries({...c.fields,...first}))if(['reference','party','date','dueDate','amount','currency','category','bankAccount','evidence','note','originalId'].includes(k))fields[k]=typeof v==='number'?v:String(v??'')
-   return{id:c.id,proposalId:c.id,clientId:activeClientId,workflow:c.workflow==='reporting'?'purchase-expenses':c.workflow,reference:String(first.reference||c.fields.reference||'Review request'),party:String(first.party||c.fields.party||c.fields.vendor||'Bookkeeping case'),amount:Number(first.amount||c.fields.amount||0),currency:String(first.currency||c.fields.currency||'MYR'),date:String(first.date||c.fields.date||c.queuedAt.slice(0,10)),confidence:c.confidence,queuedAt:c.queuedAt,warning:[...c.warnings,...c.missing,...(c.proposalIssues||[])].join(' '),exception:c.blocked,readOnly:c.status!=='pending',filename:c.filename,evidence:c.evidence,attachmentMimeType:c.mimeType||sourceMime(c.evidence),fields,actions:c.actions,explanation:c.message,missing:c.missing,reviewed:c.reviewed,reviewNote:c.reviewNote||'',userNote:String(c.fields.userNote||''),thread:readThread(c.fields.thread),sourceText:String(c.fields.sourceText||''),options:readList(c.fields.options),updated:c.fields.updated==='answer'||c.fields.updated==='recheck'?c.fields.updated:undefined}
+   return{id:c.id,proposalId:c.id,clientId:activeClientId,workflow:c.workflow==='reporting'?'purchase-expenses':c.workflow,reference:String(first.reference||c.fields.reference||'Review request'),party:String(first.party||c.fields.party||c.fields.vendor||'Bookkeeping case'),amount:Number(first.amount||c.fields.amount||0),currency:String(first.currency||c.fields.currency||'MYR'),date:String(first.date||c.fields.date||c.queuedAt.slice(0,10)),confidence:c.confidence,queuedAt:c.queuedAt,warning:[...c.warnings,...c.missing,...(c.status==='pending'?liveIssues(c):(c.proposalIssues||[]))].join(' '),exception:c.blocked,readOnly:c.status!=='pending',filename:c.filename,evidence:c.evidence,attachmentMimeType:c.mimeType||sourceMime(c.evidence),fields,actions:c.actions,explanation:c.message,missing:c.missing,reviewed:c.reviewed,reviewNote:c.reviewNote||'',userNote:String(c.fields.userNote||''),thread:readThread(c.fields.thread),sourceText:String(c.fields.sourceText||''),options:readList(c.fields.options),updated:c.fields.updated==='answer'||c.fields.updated==='recheck'?c.fields.updated:undefined}
   }
   // A case with no file and no proposed entries is only chat, not something to review.
   const reviewable=(c:ReviewCase)=>Boolean(c.evidence||c.actions.length)
