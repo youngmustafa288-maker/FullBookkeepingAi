@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react'
+import {DatePicker} from './Pickers'
 import {Maximize2} from 'lucide-react'
 import {useBookkeeping} from '../bookkeeping/context'
 import {cashbook,bankCodeFor} from '../bookkeeping/reconciliation.mjs'
@@ -123,7 +124,7 @@ function StatementRowTools({statements,openLines,bankCode,chart,currency,act,bus
    {msg&&<span className="ui-hint">{msg}</span>}
   </div>
   {mode==='line'&&<div className="ui-row" style={{gap:8,flexWrap:'wrap',alignItems:'end'}}>
-   <label className="ui-field" style={{width:150}}>Date<input className="ui-input" type="date" value={line.date} onChange={e=>setLine({...line,date:e.target.value})}/></label>
+   <div className="ui-field" style={{width:170}}>Date<DatePicker value={line.date} onChange={d=>setLine({...line,date:d})}/></div>
    <label className="ui-field" style={{minWidth:200,flex:1}}>Description<input className="ui-input" value={line.text} placeholder="As on the bank statement" onChange={e=>setLine({...line,text:e.target.value})}/></label>
    <label className="ui-field" style={{width:130}}>Type<select className="ui-select" value={line.dir} onChange={e=>setLine({...line,dir:e.target.value})}><option value="out">Debit (out)</option><option value="in">Credit (in)</option></select></label>
    <label className="ui-field" style={{width:120}}>Amount<input className="ui-input" inputMode="decimal" value={line.amount} placeholder="0.00" onChange={e=>setLine({...line,amount:e.target.value})}/></label>

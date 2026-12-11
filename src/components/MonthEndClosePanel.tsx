@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {MonthPicker} from './Pickers'
 import {Download} from 'lucide-react'
 import {useBookkeeping} from '../bookkeeping/context'
 import {closingReadiness,monthAfter,monthEnd} from '../bookkeeping/closing.mjs'
@@ -36,7 +37,7 @@ export function MonthEndClosePanel({currency,companyId}:{currency:string;company
   <div className="panel__header"><div><span className="eyebrow">Monthly closing controls</span><h3>Month-end review &amp; period lock</h3></div><Badge tone={state.closedThrough?'success':'neutral'}>{state.closedThrough?`Closed through ${state.closedThrough}`:'Period open'}</Badge></div>
   <p style={{fontSize:12,padding:'0 20px 14px',lineHeight:1.7}}>A close checks posted journals, approvals, recorded control balances, statement matches and every recorded currency. It does not create missing entries or certify that all real-world source documents have been received. Check adjustments and statutory requirements separately.</p>
   <div style={{padding:'0 20px 14px',display:'flex',gap:12,alignItems:'end',flexWrap:'wrap'}}>
-   <label style={{display:'grid',gap:5,fontSize:12}}>Month to review<input type="month" aria-label="Month to close" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/></label>
+   <div style={{display:'grid',gap:5,fontSize:12}}>Month to review<MonthPicker value={month} onChange={setMonth} ariaLabel="Month to close"/></div>
    <div style={{fontSize:13,paddingBottom:7}}><strong>Cutoff: {asOf}</strong> · {pack.currencies.join(', ')}</div>
    <button className="button button--secondary" onClick={exportPack}><Download size={16}/>Export close checklist CSV</button>
   </div>

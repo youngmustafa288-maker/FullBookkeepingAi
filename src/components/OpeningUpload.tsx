@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
+import {DatePicker} from './Pickers'
 import {Download} from 'lucide-react'
 import {useBookkeeping} from '../bookkeeping/context'
 import {minor} from '../bookkeeping/engine.mjs'
@@ -48,7 +49,7 @@ export function OpeningUpload({file,currency,clientId,onDone}:{file:File|null;cu
     <tbody>{review.ok.lines.map(l=><tr key={l.code}><td className="ui-mono">{l.code}</td><td>{chart.get(l.code)?.name||''}</td><td className="ui-mono" style={{textAlign:'right'}}>{l.debit||''}</td><td className="ui-mono" style={{textAlign:'right'}}>{l.credit||''}</td></tr>)}
      <tr className="ui-sheet__total"><td/><td>Total</td><td className="ui-mono" style={{textAlign:'right'}}>{rm(review.ok.debitTotal,currency)}</td><td className="ui-mono" style={{textAlign:'right'}}>{rm(review.ok.creditTotal,currency)}</td></tr></tbody></table></div>
    <div className="ui-row">
-    <label className="ui-field" style={{maxWidth:200}}>Balances as of<input className="ui-input" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
+    <div className="ui-field" style={{maxWidth:200}}>Balances as of<DatePicker value={date} onChange={setDate}/></div>
     <button className="ui-btn ui-btn--primary" disabled={busy||!date} onClick={save}>Save {review.ok.count} balances</button>
     <span className="ui-hint">Debits and credits match. Check the date before saving. It can't be changed later.</span>
    </div>

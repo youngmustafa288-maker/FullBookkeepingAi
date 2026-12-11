@@ -1,4 +1,5 @@
 import {useMemo,useRef,useState} from 'react'
+import {MonthPicker} from '../components/Pickers'
 import {Plus,Trash2,Upload} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
@@ -75,7 +76,7 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  return <div className="ui-section">
   <div className="ui-head">
    <div><p className="ui-kicker">{client?.name} · {basis==='cash'?'Cash':'Accrual'} basis</p><h1 className="ui-h1">Month-end</h1></div>
-   <input className="ui-input" type="month" value={month} onChange={e=>e.target.value&&setMonth(e.target.value)} aria-label="Month"/>
+   <MonthPicker value={month} onChange={setMonth} ariaLabel="Month"/>
   </div>
 
   <div className={`ui-card ui-close${readiness?.ready?' ready':''}`}>
@@ -140,7 +141,7 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
     <label className="ui-field">Credit account<select className="ui-select" value={form.credit} onChange={e=>setForm({...form,credit:e.target.value})}><option value="">Choose</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>
     <label className="ui-field">Each month (RM)<input className="ui-input" inputMode="decimal" value={form.monthly} onChange={e=>setForm({...form,monthly:e.target.value})} placeholder="500.00"/></label>
     <label className="ui-field">Months<input className="ui-input" type="number" min={1} max={600} value={form.months} onChange={e=>setForm({...form,months:e.target.value})}/></label>
-    <label className="ui-field">Start month<input className="ui-input" type="month" value={form.startMonth} onChange={e=>setForm({...form,startMonth:e.target.value})}/></label>
+    <div className="ui-field">Start month<MonthPicker value={form.startMonth} onChange={v=>setForm({...form,startMonth:v})} placeholder="Same as this month"/></div>
    </div>
    <div className="ui-row"><button className="ui-btn ui-btn--primary" disabled={busy||!form.name||!form.debit||!form.credit||!form.monthly} onClick={save}>Save schedule</button><button className="ui-btn ui-btn--ghost" onClick={()=>setForm(null)}>Cancel</button></div>
   </div>}
