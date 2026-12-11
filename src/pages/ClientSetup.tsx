@@ -242,7 +242,7 @@ export function ClientSetup(){
 
    {listKinds.filter(k=>k.id==='tax').map(listItem)}
 
-   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={(state.ruleSuggestions?.length?`${state.ruleSuggestions.length} suggested by AI · `:'')+rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"'}>
+   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={(state.ruleSuggestions?.length?`${state.ruleSuggestions.length} suggested by AI · `:'')+(rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"')}>
     <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('rules')}>{rules.length?'Edit':'Add'}</button>
    </Row>
    {open==='rules'&&<div data-item="rules" className="ui-check-item__body">

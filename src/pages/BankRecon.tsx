@@ -60,6 +60,8 @@ export function BankRecon({navigate}:{navigate?:(p:PageId)=>void}){
     }else if(found.kind==='invoice'){
      const p=paymentProposal(now,row,found.doc)
      await stageCase('bank-reconciliation',p,p.source)
+     // A sure payment approves itself; give the screen a moment to catch up before reading the result.
+     for(let i=0;i<20&&!stateRef.current.matches.some(m=>m.bankId===row.id);i++)await new Promise(r=>setTimeout(r,25))
      const done=stateRef.current.matches.some(m=>m.bankId===row.id)
      mark(row.id,{status:done?'paid':'proposed',text:done?`Paid ${found.doc.reference} (${found.doc.party})`:`Payment for ${found.doc.reference} sent to Inbox`})
     }else mark(row.id,{status:'none',text:found.reason})
