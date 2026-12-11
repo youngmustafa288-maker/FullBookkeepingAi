@@ -1,6 +1,7 @@
 import {useMemo,useState} from 'react'
 import {ChevronRight,Download,Eye,FileSpreadsheet,Search} from 'lucide-react'
 import {DocViewer} from '../components/DocViewer'
+import {DocThumb} from '../components/DocThumb'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {caseKind,fileNameFor,labelFor,originalName} from '../lib/docTypes'
@@ -132,7 +133,7 @@ export function Files(){
 
   {view==='uploads'?<div className="ui-card ui-filelist">
    {uploads.filter(e=>!search||`${e.original} ${e.name} ${e.party} ${e.reference}`.toLowerCase().includes(search)).map(e=><div key={e.evidence} className="ui-file ui-file--open" role="button" tabIndex={0} title="View file" onClick={()=>setViewing(e)} onKeyDown={k=>{if(k.key==='Enter')setViewing(e)}}>
-    <div className="ui-file__icon">{(e.original.split('.').pop()||'').slice(0,4).toUpperCase()||'FILE'}</div>
+    <DocThumb evidence={e.evidence} name={e.original}/>
     <div className="ui-file__main"><strong>{e.original}</strong><small>Uploaded {when(e.uploaded)||'—'} · {labelFor(e.kind)} · {e.party}{e.status==='Rejected'&&e.note?` · ${e.note}`:''}</small></div>
     <span className="ui-mono ui-file__amt">{e.amount?rm(e.amount,e.currency):''}</span>
     <span className={`ui-tag${e.status==='Exported'?' ui-tag--dark':e.status==='In review'?' ui-tag--accent':''}`}>{e.status}</span>
@@ -164,7 +165,7 @@ export function Files(){
 
    {(search||kind)&&<div className="ui-card ui-filelist">
     {shown.map(e=><div key={e.id} className="ui-file ui-file--open" role="button" tabIndex={0} title="View file" onClick={()=>setViewing(e)} onKeyDown={k=>{if(k.key==='Enter')setViewing(e)}}>
-     <div className="ui-file__icon">{(e.name.split('.').pop()||'').slice(0,4).toUpperCase()||'FILE'}</div>
+     <DocThumb evidence={e.evidence} name={e.original}/>
      <div className="ui-file__main"><strong className="ui-mono">{e.name}</strong><small>{labelFor(e.kind)} · {e.party}{e.edited?' · edited':''}{e.original!==e.name?` · was ${e.original}`:''}</small></div>
      <span className="ui-mono ui-file__amt">{rm(e.amount,e.currency)}</span>
      <span className={`ui-tag${e.status==='Exported'?' ui-tag--dark':e.status==='In review'?' ui-tag--accent':''}`}>{e.status}</span>

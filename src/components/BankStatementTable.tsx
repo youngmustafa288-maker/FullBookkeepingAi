@@ -1,15 +1,15 @@
 import {useMemo,useState} from 'react'
-import {FileText,Table2} from 'lucide-react'
+import {Maximize2} from 'lucide-react'
 import {useBookkeeping} from '../bookkeeping/context'
 import {cashbook,bankCodeFor} from '../bookkeeping/reconciliation.mjs'
 import {parseChart} from '../bookkeeping/ledger.mjs'
-import {evidenceUrl,hasStoredFile} from '../lib/evidence'
+import {hasStoredFile} from '../lib/evidence'
 import {ListViewer} from './ListViewer'
+import {DocViewer} from './DocViewer'
+import {DocThumb} from './DocThumb'
 
 const money=(c:number)=>c?(Math.abs(c)/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):''
 const day=(d:string)=>{if(!d)return '';const [y,m,dd]=d.split('-');return `${dd}/${m}/${y}`}
-// The tab opens on the click itself (browsers block tabs opened later), then goes to the file once its link is ready.
-const openSource=async(evidence:string)=>{const tab=window.open('','_blank');if(tab)tab.opener=null;const url=await evidenceUrl(evidence).catch(()=>undefined);if(tab){if(url)tab.location.href=url;else tab.close()}}
 type Row=Record<string,string>
 
 /** The bank statement and the book entries missing from it, as list rows that open a table (like Client setup). */
@@ -36,25 +36,35 @@ export function BankStatementTable({currency}:{currency:string}){
  const books:Row[]=cashbook(state,'9999-12-31',currency,account).filter(d=>!d.matched).map(d=>({Date:day(d.date),Reference:d.reference,Party:d.party,Debit:d.signedAmount<0?money(d.signedAmount):'',Credit:d.signedAmount>0?money(d.signedAmount):'',_source:d.evidence||''}))
  const lineCount=rows.length-statements.length*2,open=rows.filter(r=>r._open).length
  const summary=`${lineCount} lines · ${open?`${open} not matched`:'all matched'}`
- // Links to the source file, and "Not matched" in red.
+ const [doc,setDoc]=useState<{evidence:string;title:string}|null>(null)
+ const openDoc=(evidence:string,title:string)=>setDoc({evidence,title})
+ // Links to the source file (opens inside the app), and "Not matched" in red.
  const cell=(r:Row,c:string)=>{
-  if((c==='Matched to'||c==='Reference')&&hasStoredFile(r._source))return <button className="ui-link" title="Open the source document" onClick={()=>void openSource(r._source)}>{r[c]}</button>
+  if((c==='Matched to'||c==='Reference')&&hasStoredFile(r._source))return <button className="ui-link" title="Preview the source document" onClick={()=>openDoc(r._source,String(r[c]))}>{r[c]}</button>
   if(c==='Matched to'&&r._open)return <span style={{color:'#b3321f'}}>Not matched</span>
   return undefined
  }
+ const table=(columns:string[],right:string[],list:Row[])=><div className="ui-inline-table"><table className="ui-table">
+  <thead><tr>{columns.map(c=><th key={c} className={right.includes(c)?'num':''}>{c}</th>)}</tr></thead>
+  <tbody>{list.map((r,i)=><tr key={i} style={r.Description==='Opening balance'||r.Description==='Closing balance'?{color:'var(--muted)'}:undefined}>{columns.map(c=><td key={c} className={right.includes(c)?'num':''}>{cell(r,c)??r[c]}</td>)}</tr>)}</tbody>
+ </table></div>
  if(!account)return null
- return <div className="ui-section ui-filelist" style={{marginTop:12}}>
-  {accounts.length>1&&<div className="ui-row" style={{padding:'8px 14px'}}><select className="ui-select" value={account} onChange={e=>setPick(e.target.value)} aria-label="Bank account">{accounts.map(a=><option key={a} value={a}>{a} {chart.get(a)?.name||''}</option>)}</select></div>}
-  <div className="ui-rule">
-   <span><strong style={{fontWeight:500,display:'block'}}>Bank statement · {bankName}</strong><span className="ui-small ui-muted">{summary}</span></span>
-   <span className="ui-row" style={{gap:6}}>
-    {statementFiles.map((f,i)=><button key={f} className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>void openSource(f)}><FileText size={14}/>PDF{statementFiles.length>1?` ${i+1}`:''}</button>)}
-    <button className="ui-btn ui-btn--soft ui-btn--sm" onClick={()=>setView('statement')}><Table2 size={14}/>View</button>
-   </span>
+ return <div className="ui-section" style={{marginTop:12}}>
+  {doc&&<DocViewer evidence={doc.evidence} title={doc.title} onClose={()=>setDoc(null)}/>}
+  <div className="ui-card ui-form">
+   <div className="ui-spread">
+    <div><h2 className="ui-h2">Bank statement · {bankName}</h2><p className="ui-hint">{summary}</p></div>
+    <span className="ui-row" style={{gap:10}}>
+     {accounts.length>1&&<select className="ui-select" value={account} onChange={e=>setPick(e.target.value)} aria-label="Bank account">{accounts.map(a=><option key={a} value={a}>{a} {chart.get(a)?.name||''}</option>)}</select>}
+     {statementFiles.map((f,i)=><button key={f} className="ui-statement-thumb" title="Preview the statement" onClick={()=>openDoc(f,`Bank statement ${i+1}`)}><DocThumb evidence={f} name="statement.pdf" size={36}/></button>)}
+     <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setView('statement')} title="Full screen, with tools for unmatched lines"><Maximize2 size={14}/>Full screen</button>
+    </span>
+   </div>
+   {table(['Date','Description','Debit','Credit','Balance','Matched to'],['Debit','Credit','Balance'],rows)}
   </div>
-  <div className="ui-rule">
-   <span><strong style={{fontWeight:500,display:'block'}}>In the books, not on the statement</strong><span className="ui-small ui-muted">{books.length?`${books.length} payment${books.length===1?'':'s'} or receipt${books.length===1?'':'s'}`:'None'}</span></span>
-   <button className="ui-btn ui-btn--soft ui-btn--sm" disabled={!books.length} onClick={()=>setView('books')}><Table2 size={14}/>View</button>
+  <div className="ui-card ui-form">
+   <div><h2 className="ui-h2">In the books, not on the statement</h2><p className="ui-hint">{books.length?`${books.length} payment${books.length===1?'':'s'} or receipt${books.length===1?'':'s'}`:'None. Everything in the books is on the statement.'}</p></div>
+   {books.length>0&&table(['Date','Reference','Party','Debit','Credit'],['Debit','Credit'],books)}
   </div>
   {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={rows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)} footer={<StatementRowTools statements={statements} openLines={state.bankRows.filter(r=>rows.some(x=>x._id===r.id&&x._open))} bankCode={code} chart={[...chart.values()].filter(a=>a.active&&a.code!==code)} currency={currency} act={act} busy={busy}/>}/>}
   {view==='books'&&<ListViewer title="In the books, not on the statement" subtitle={bankName} columns={['Date','Reference','Party','Debit','Credit']} right={['Debit','Credit']} rows={books} cell={cell} fileName={`Not on statement ${code||account}`} onClose={()=>setView(null)}/>}

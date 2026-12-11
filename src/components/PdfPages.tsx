@@ -5,7 +5,7 @@ import {useEffect,useRef,useState} from 'react'
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let lib:Promise<any>|null=null
-function loadPdfJs(){
+export function loadPdfJs(){
  if(!lib)lib=import(/* @vite-ignore */ `${PDFJS}pdf.min.mjs`).then(m=>{m.GlobalWorkerOptions.workerSrc=`${PDFJS}pdf.worker.min.mjs`;return m}).catch(e=>{lib=null;throw e})
  return lib
 }
