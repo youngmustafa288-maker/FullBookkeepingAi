@@ -56,10 +56,20 @@ export function BankStatementTable({currency}:{currency:string}){
   if(c==='Matched to'&&r._open)return <span style={{color:'#b3321f'}}>Not matched</span>
   return undefined
  }
+ // Phones get a simple list (description, date, amount, match) instead of a wide table.
+ const phoneList=(list:Row[])=><div className="ui-inline-list">{list.map((r,i)=>{
+  const edge=r.Description==='Opening balance'||r.Description==='Closing balance'
+  const amount=r.Debit?`−${r.Debit}`:r.Credit?`+${r.Credit}`:''
+  const match=r['Matched to']!==undefined?cell(r,'Matched to')??r['Matched to']:cell(r,'Reference')??r.Reference
+  return <div key={i} className={`ui-inline-list__row${edge?' edge':''}`}>
+   <div className="ui-grow"><b>{edge?r.Description:(r.Description||r.Party)}</b><small>{edge?`Balance ${r.Balance}`:[r.Date,r.Party&&r.Description!==r.Party?r.Party:''].filter(Boolean).join(' · ')}</small>{!edge&&match&&<small>{match}</small>}</div>
+   {!edge&&<span className="ui-mono">{amount}</span>}
+  </div>})}</div>
  const table=(columns:string[],right:string[],list:Row[])=><div className="ui-inline-table"><table className="ui-table">
   <thead><tr>{columns.map(c=><th key={c} className={right.includes(c)?'num':''}>{c}</th>)}</tr></thead>
   <tbody>{list.map((r,i)=><tr key={i} style={r.Description==='Opening balance'||r.Description==='Closing balance'?{color:'var(--muted)'}:undefined}>{columns.map(c=><td key={c} className={right.includes(c)?'num':''}>{cell(r,c)??r[c]}</td>)}</tr>)}</tbody>
  </table></div>
+ const both=(columns:string[],right:string[],list:Row[])=><>{table(columns,right,list)}{phoneList(list)}</>
  if(!account)return null
  return <div className="ui-section" style={{marginTop:12}}>
   {doc&&<DocViewer evidence={doc.evidence} title={doc.title} onClose={()=>setDoc(null)}/>}
@@ -73,11 +83,11 @@ export function BankStatementTable({currency}:{currency:string}){
     </span>
    </div>
    <MonthChips dates={state.bankRows.filter(r=>r.account===account&&r.currency===currency).map(r=>r.date)} month={month} onChange={setMonth}/>
-   {monthRows.length?table(['Date','Description','Debit','Credit','Balance','Matched to'],['Debit','Credit','Balance'],monthRows):<div className="ui-empty">No statement lines in {monthName(month)}.</div>}
+   {monthRows.length?both(['Date','Description','Debit','Credit','Balance','Matched to'],['Debit','Credit','Balance'],monthRows):<div className="ui-empty">No statement lines in {monthName(month)}.</div>}
   </div>
   <div className="ui-card ui-form">
    <div><h2 className="ui-h2">In the books, not on the statement</h2><p className="ui-hint">{books.length?`${books.length} payment${books.length===1?'':'s'} or receipt${books.length===1?'':'s'}`:'None. Everything in the books is on the statement.'}</p></div>
-   {books.length>0&&table(['Date','Reference','Party','Debit','Credit'],['Debit','Credit'],books)}
+   {books.length>0&&both(['Date','Reference','Party','Debit','Credit'],['Debit','Credit'],books)}
   </div>
   {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={monthRows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)} footer={<StatementRowTools statements={statements} openLines={state.bankRows.filter(r=>rows.some(x=>x._id===r.id&&x._open))} bankCode={code} chart={[...chart.values()].filter(a=>a.active&&a.code!==code)} currency={currency} act={act} busy={busy}/>}/>}
   {view==='books'&&<ListViewer title="In the books, not on the statement" subtitle={bankName} columns={['Date','Reference','Party','Debit','Credit']} right={['Debit','Credit']} rows={books} cell={cell} fileName={`Not on statement ${code||account}`} onClose={()=>setView(null)}/>}

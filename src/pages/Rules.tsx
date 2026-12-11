@@ -63,7 +63,7 @@ export function Rules(){
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
 
   <div className="ui-card ui-form">
-   <div className="ui-row" style={{gap:10}}><span className="ui-ai-mark"><AiMark size={14}/></span><div><h2 className="ui-h2">Ask AI</h2><p className="ui-hint">Tell AI how this client works, in your own words. It writes the rule for you.</p></div></div>
+   <div className="ui-row" style={{gap:10,flexWrap:"nowrap",alignItems:"flex-start"}}><span className="ui-ai-mark" style={{flex:"none",marginTop:2}}><AiMark size={14}/></span><div><h2 className="ui-h2">Ask AI</h2><p className="ui-hint">Tell AI how this client works, in your own words. It writes the rule for you.</p></div></div>
    {chat.length>0&&<div className="ui-askrules">{chat.map((m,i)=><div key={i} className={`ui-askrules__msg ${m.role==='user'?'you':''}`}>
     <span>{m.content}</span>
     {m.rules?.map((r,j)=>{const added=rules.some(x=>x.toLowerCase()===r.text.toLowerCase())

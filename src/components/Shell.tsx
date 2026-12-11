@@ -19,6 +19,9 @@ const nav:Array<{id:PageId;label:string}>=[
 ]
 
 export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(page:PageId)=>void;onSignOut:()=>void;children:ReactNode}){
+ // On phones the tabs scroll sideways: keep the open tab in view.
+ const navRef=useRef<HTMLElement>(null)
+ useEffect(()=>{navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'center'})},[page])
  const {clients,activeClientId,setActiveClientId,reviews}=useApp()
  const book=useBookkeeping()
  const {user}=useAuth()
@@ -36,7 +39,7 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
  return <div className="ui-app">
   <header className="ui-top ui-rise">
    <button className="ui-brand" onClick={()=>go('inbox')} aria-label="BookAI home"><span className="ui-brand__mark"><i/></span>bookai</button>
-   <nav className="ui-nav" aria-label="Main">
+   <nav ref={navRef} className="ui-nav" aria-label="Main">
     {nav.map(item=><button key={item.id} className={page===item.id?'active':''} aria-current={page===item.id?'page':undefined} onClick={()=>go(item.id)}>{item.label}{item.id==='inbox'&&pending>0&&<em>{pending}</em>}{item.id==='rules'&&(book.state.ruleSuggestions?.length||0)>0&&<em title="Rules suggested by AI">{book.state.ruleSuggestions!.length}</em>}</button>)}
    </nav>
    <div className="ui-top__right" ref={menuRef}>
