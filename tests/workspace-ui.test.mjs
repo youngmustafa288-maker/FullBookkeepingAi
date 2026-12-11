@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
-import {resolve} from 'node:path'
+import {join,resolve} from 'node:path'
 import {build} from 'esbuild'
 import {JSDOM} from 'jsdom'
 import React,{act} from 'react'
@@ -16,7 +16,7 @@ test('inbox: upload → AI proposal → correct and approve → files, export, s
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;dom.window.HTMLElement.prototype.scrollIntoView=function(){}
  await mkdir('node_modules/.cache/bookai',{recursive:true})
  const outfile=resolve('node_modules/.cache/bookai/ui-test.mjs')
- await build({stdin:{contents:"export {default as App} from './src/App';export {AuthProvider} from './src/context/AuthContext';export {supabase} from './src/lib/supabase'",resolveDir:process.cwd(),loader:'tsx'},outfile,bundle:true,jsx:'automatic',platform:'node',format:'esm',packages:'external',define:{'import.meta.env':JSON.stringify({VITE_BOOKKEEPING_MODE:'local'})},logLevel:'silent'})
+ await build({stdin:{contents:"export {default as App} from './src/App';export {AuthProvider} from './src/context/AuthContext';export {supabase} from './src/lib/supabase'",resolveDir:process.cwd(),loader:'tsx'},outfile,bundle:true,jsx:'automatic',platform:'node',format:'esm',packages:'external',define:{'import.meta.env':JSON.stringify({VITE_BOOKKEEPING_MODE:'local'})},logLevel:'silent',plugins:[{name:'raw',setup(b){b.onResolve({filter:/\?raw$/},a=>({path:join(a.resolveDir,a.path.replace(/\?raw$/,'')),namespace:'raw'}));b.onLoad({filter:/.*/,namespace:'raw'},async a=>({contents:await readFile(a.path,'utf8'),loader:'text'}))}}]})
  const {App,AuthProvider,supabase}=await import(pathToFileURL(outfile).href+'?test='+Date.now())
  supabase.auth.getSession=async()=>({data:{session:{access_token:'test-token',user:{id:'test-user',email:'reviewer@example.test'}}},error:null})
  supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}})

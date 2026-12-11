@@ -63,6 +63,8 @@ export function summary(s,asOf='9999-12-31',currency='MYR') {
  const total=kind=>docs.filter(d=>d.kind===kind).reduce((n,d)=>n+openAmount(s,d.id,asOf),0);
  return {receivables:total('sales-invoice'),payables:total('purchase-invoice'),unallocatedReceipts:total('customer-receipt'),unallocatedPayments:total('supplier-payment'),staffPayables:total('employee-claim'),unallocatedReimbursements:total('employee-reimbursement'),pending:s.documents.filter(d=>d.status==='pending').length,disputes:s.goods.filter(g=>!g.resolved && g.faulty>0).length,unmatched:s.bankRows.filter(r=>!s.matches.some(m=>m.bankId===r.id)).length};
 }
+/** Policies text without its "## Rules" section, to tell a rules-only change apart. */
+function withoutRules(text){const lines=String(text).split(/\r?\n/),start=lines.findIndex(l=>/^##\s+Rules\b/i.test(l));if(start<0)return lines.join('\n').trim();let end=start+1;while(end<lines.length&&!/^#{1,2}\s/.test(lines[end]))end++;return [...lines.slice(0,start),...lines.slice(end)].join('\n').replace(/\s+/g,' ').trim();}
 export function applyAction(previous,action,actor='Bookkeeper',now=new Date().toISOString()) {
  let s=structuredClone(previous); s.reversals ||= []; s.cases ||= []; s.journals ||= []; s.bankStatements ||= []; s.controlAccounts ||= {customer:'',supplier:'',banks:{}}; s.periodCloses ||= []; s.closeSchedule ??= null; s.schedules ||= []; s.exports ||= []; const {type,payload:p={}}=action;
  const id=required(action.id,'Action ID');
@@ -309,7 +311,9 @@ export function applyAction(previous,action,actor='Bookkeeper',now=new Date().to
   const entry=prepareJournal(s,p,minor);
   s.journals.push({id,date:date(p.date),...entry,postedBy:actor,postedAt:now});
  } else if(type==='context') {
-  if(['glCodes','policies'].includes(p.slot)) assert(!s.closedThrough,'Reopen the closed period with a reason before changing historical accounting configuration.');
+  // Rules for AI only shape documents read from now on, so they can change while a period is closed.
+  const rulesOnly=p.slot==='policies'&&typeof p.content==='string'&&withoutRules(p.content)===withoutRules(s.contexts.policies||'');
+  if(['glCodes','policies'].includes(p.slot)&&!rulesOnly) assert(!s.closedThrough,'Reopen the closed period with a reason before changing historical accounting configuration.');
   assert(['profile','vendors','glCodes','policies'].includes(p.slot),'Invalid context slot.');assert(typeof p.content==='string'&&p.content.length<=524288,'Context is too large.');
   if(p.slot==='glCodes'&&s.journals.length){
    const newChart=parseChart(p.content);

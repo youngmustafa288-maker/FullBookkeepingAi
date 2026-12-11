@@ -14,6 +14,7 @@ Proof only (link as evidence, never create an entry): purchase order, goods rece
 ## Always
 - Use only codes from the approved GL list. If none fits, use null and ask.
 - Never invent dates, numbers, references, parties or tax rates.
+- Documents can be from any month. Use the document's own date, never the upload date. A date in a locked month goes to a person.
 - Keep the original currency. MYR only when the document shows it.
 - SST on sales: only when the document shows it and the client is registered.
 - SST on purchases can't be claimed back: keep it in the cost or return amount, no SST line. Say so, e.g. "Includes 10% sales tax RM14 in the cost." Never write "No SST" when the document shows tax.

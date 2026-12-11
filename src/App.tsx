@@ -12,12 +12,13 @@ import { BankRecon } from './pages/BankRecon'
 import { MonthEnd } from './pages/MonthEnd'
 import { ExportPage } from './pages/Export'
 import { ClientSetup } from './pages/ClientSetup'
+import { Rules } from './pages/Rules'
 import { ProcessorProvider } from './context/ProcessorContext'
 import { NewClient } from './components/NewClient'
 import type { PageId } from './types'
 import { Loader2 } from 'lucide-react'
 
-const pages:PageId[]=['inbox','files','bank','month-end','export','setup','reports','audit']
+const pages:PageId[]=['inbox','files','bank','month-end','export','setup','rules','reports','audit']
 
 function BookAIApp() {
   const { user, loading, signOut } = useAuth()
@@ -53,7 +54,8 @@ function BookAIApp() {
       case 'bank': return <BankRecon navigate={setPage} />
       case 'month-end': return <MonthEnd navigate={setPage} />
       case 'export': return <ExportPage navigate={setPage} />
-      case 'setup': return <ClientSetup />
+      case 'setup': return <ClientSetup navigate={setPage} />
+      case 'rules': return <Rules />
       case 'reports': return <Reports />
       case 'audit': return <AuditLog />
       default: return <Inbox navigate={setPage} />

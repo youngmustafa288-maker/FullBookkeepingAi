@@ -5,6 +5,7 @@ export type PageId =
   | 'month-end'
   | 'export'
   | 'setup'
+  | 'rules'
   | 'dashboard'
   | 'workspace'
   | 'reports'

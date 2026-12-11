@@ -5,7 +5,7 @@ import {useBookkeeping} from '../bookkeeping/context'
 import {AiMark} from '../components/AiButton'
 import {DocViewer} from '../components/DocViewer'
 import {labelFor,kindOrder} from '../lib/docTypes'
-import {readSetting,rm,softwareName,softwares,writeSetting} from '../lib/clientSettings'
+import {monthName,readSetting,rm,softwareName,softwares,writeSetting} from '../lib/clientSettings'
 import {planExport,partyList,toBlob,type ExportFile,type ExportIssue} from '../lib/exporters'
 import {partyTable} from '../lib/listImport'
 import {readSection,writeSection} from '../lib/clientSettings'
@@ -26,6 +26,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const inScope=(date:string)=>month==='all'||date.startsWith(month)
  const docs=state.documents.filter(d=>d.status==='approved'&&!d.opening&&inScope(d.date)&&(!onlyNew||!exportedDocs.has(d.id)))
  const adjustments=state.journals.filter(j=>j.kind==='adjustment'&&inScope(j.date)&&(!onlyNew||!exportedJournals.has(j.id)))
+ const docMonths=[...docs.reduce((m,d)=>m.set(d.date.slice(0,7),(m.get(d.date.slice(0,7))||0)+1),new Map<string,number>())].sort((x,y)=>y[0].localeCompare(x[0]))
  const kinds=kindOrder.filter(k=>docs.some(d=>d.kind===k))
  const tiles=[...kinds.map(k=>({id:k,label:labelFor(k),count:docs.filter(d=>d.kind===k).length,total:docs.filter(d=>d.kind===k).reduce((n,d)=>n+d.amount,0)})),
   ...(adjustments.length?[{id:'adjustment',label:labelFor('adjustment'),count:adjustments.length,total:adjustments.reduce((n,j)=>n+j.debitTotal,0)}]:[])]
@@ -70,10 +71,12 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
   <div className="ui-head">
    <div><p className="ui-kicker">{client?.name} · {docs.length+adjustments.length} ready</p><h1 className="ui-h1">Export</h1></div>
    <div className="ui-row">
-    <select className="ui-select" value={month} onChange={e=>setMonth(e.target.value)} aria-label="Period"><option value="all">All months</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select>
+    <select className="ui-select" value={month} onChange={e=>setMonth(e.target.value)} aria-label="Period"><option value="all">All months</option>{months.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select>
     <button className={`ui-toggle${onlyNew?' on':''}`} onClick={()=>setOnlyNew(v=>!v)}><i>{onlyNew&&<Check size={12}/>}</i>Only new</button>
    </div>
   </div>
+
+  {docMonths.length>1&&<div className="ui-small ui-muted">Includes {docMonths.map(([m,n])=>`${monthName(m)} (${n})`).join(' · ')}. Each entry keeps its own date, so it lands in the right month in {softwareName(software)}.</div>}
 
   <div className="ui-card ui-form">
    <h2 className="ui-h2"><b>1</b>Your accounting software</h2>

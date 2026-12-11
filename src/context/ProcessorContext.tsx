@@ -9,7 +9,7 @@ import {workflowFromResult} from '../lib/docTypes'
 export interface ChatMessage{role:'user'|'assistant';content:string}
 export interface FailedFile{name:string;reason:string;at:string}
 /** One file in the current upload batch, for the live sorting view. */
-export interface BatchFile{name:string;status:'queued'|'reading'|'checking'|'done'|'needs'|'failed'|'stopped';kind?:string;detail?:string}
+export interface BatchFile{name:string;status:'queued'|'reading'|'checking'|'done'|'needs'|'failed'|'stopped';kind?:string;detail?:string;month?:string}
 export interface Batch{id:number;files:BatchFile[];done:boolean;stopping?:boolean;stopped?:boolean}
 interface Value{
  messages:ChatMessage[];processing:boolean;stage:string;progress:number;failed:FailedFile[];lastModel:string
@@ -138,6 +138,7 @@ function describe(result:Record<string,unknown>):Partial<BatchFile>{
  const rows=actions.find(a=>a.type==='bank-import')?.payload.rows
  const warnings=Array.isArray(result.warnings)?result.warnings.length:0
  const detail=kind==='bank-statement'&&Array.isArray(rows)?[`${rows.length} lines`,/add up/i.test(String(result.message||''))?'Balanced ✓':'',warnings?`${warnings} line${warnings===1?'':'s'} to check`:''].filter(Boolean).join(' · '):[party,amount&&!isNaN(Number(amount))?`RM ${Number(amount).toLocaleString('en-MY',{minimumFractionDigits:2})}`:''].filter(Boolean).join(' · ')
- return {status:needs?'needs':'done',kind,detail:needs?(String(result.message||'').split(/(?<=\.)\s/)[0].slice(0,90)||'Needs a quick check'):detail||'Sorted'}
+ const date=String(doc?.date||fields.date||''),month=/^\d{4}-\d{2}/.test(date)?date.slice(0,7):undefined
+ return {status:needs?'needs':'done',kind,month,detail:needs?(String(result.message||'').split(/(?<=\.)\s/)[0].slice(0,90)||'Needs a quick check'):detail||'Sorted'}
 }
 export function useProcessor(){const v=useContext(Context);if(!v)throw Error('ProcessorProvider is required');return v}

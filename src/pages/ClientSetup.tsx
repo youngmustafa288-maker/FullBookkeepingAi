@@ -10,7 +10,7 @@ import {MAX_RULES,readRules,readSection,readSetting,softwareName,softwares,write
 import {partyList} from '../lib/exporters'
 import {exportGuides} from '../lib/exportGuides'
 import {setupKindFromName,takeSetupFiles,takeSetupSection} from '../lib/setupFiles'
-import {RuleSuggestions} from '../components/RuleSuggestions'
+import type {PageId} from '../types'
 import {bankLabel,glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,pickKeyAccounts,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
 
 type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
@@ -22,7 +22,7 @@ const companyFields=[
  {key:'basis',label:'Accounting basis',options:['accrual','cash']},
 ]
 
-export function ClientSetup(){
+export function ClientSetup({navigate}:{navigate?:(p:PageId)=>void}={}){
  const {activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError,renameClient}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
@@ -133,7 +133,6 @@ export function ClientSetup(){
  },msg)
  /** Answering a question: save as soon as nothing required is left. */
  const answer=(id:string,code:string)=>{const next={...keys,[id]:code};setKeys(next);if(keyAccounts.every(k=>!k.required||next[k.id]))void saveKeys(next).then(ok=>{if(ok)setOpen(null)})}
- const setRules=(next:string[])=>run(()=>act('context',{slot:'policies',content:writeRules(ctx.policies,next)}))
 
  const keysDone=steps[3].ok
  const keySummary=keyAccounts.filter(k=>keys[k.id]).map(k=>`${k.label} ${keys[k.id]}`)
@@ -242,19 +241,9 @@ export function ClientSetup(){
 
    {listKinds.filter(k=>k.id==='tax').map(listItem)}
 
-   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={(state.ruleSuggestions?.length?`${state.ruleSuggestions.length} suggested by AI · `:'')+rules.length?`${rules.length} rule${rules.length===1?'':'s'} · e.g. "${rules[0]}"`:'Like "Grab is always 6200 Travel"'}>
-    <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>toggle('rules')}>{rules.length?'Edit':'Add'}</button>
+   <Row id="rules" done={rules.length>0} optional title="Rules for AI" sub={(state.ruleSuggestions?.length?`${state.ruleSuggestions.length} suggested by AI · `:'')+(rules.length?`${rules.length} rule${rules.length===1?'':'s'}`:'Like "Grab is always 6200 Travel"')}>
+    <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>navigate?.('rules')}>Open</button>
    </Row>
-   {open==='rules'&&<div data-item="rules" className="ui-check-item__body">
-   <RuleSuggestions/>
-   <div className="ui-filelist">{rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span><button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" disabled={busy} onClick={()=>setRules(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button></div>)}
-    {!rules.length&&<div className="ui-empty">No rules yet.</div>}</div>
-   {rules.length>=MAX_RULES&&<p className="ui-hint">{MAX_RULES} rules is the limit. Remove one to add another.</p>}
-   <form className="ui-row" onSubmit={e=>{e.preventDefault();if(rule.trim()&&rules.length<MAX_RULES){void setRules([...rules,rule.trim()]);setRule('')}}}>
-    <input className="ui-input ui-grow" value={rule} onChange={e=>setRule(e.target.value)} placeholder="e.g. Petty cash top-ups go to 1050 Petty cash"/>
-    <button className="ui-btn ui-btn--soft" disabled={busy||!rule.trim()||rules.length>=MAX_RULES}><Plus size={15}/>Add rule</button>
-   </form>
-   </div>}
 
    <div data-item="opening" className={`ui-dropzone${openingOver?' over':''}`} data-drop-label="Drop opening balances here"
     onDragOver={e=>{if(!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();setOpeningOver(true)}}

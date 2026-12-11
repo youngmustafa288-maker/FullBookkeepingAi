@@ -135,8 +135,8 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      <div className="ui-progress"><i style={{width:`${Math.max(progress,6)}%`}}/></div>
      <span className="ui-small ui-muted">AI reads each file, sorts it, and puts it here for you to check.</span>
     </>:<>
-     <div style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>Drop this month's documents here</div>
-     <div className="ui-muted" style={{fontSize:14,lineHeight:1.5}}>Receipts, bills, invoices and bank statements, all mixed together. AI sorts them for you.</div>
+     <div style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>Drop documents here</div>
+     <div className="ui-muted" style={{fontSize:14,lineHeight:1.5}}>Receipts, bills, invoices and bank statements, any month, all mixed together. AI sorts them by type and month.</div>
      <div className="ui-row"><button className="ui-btn ui-btn--primary ui-touch" onClick={()=>cameraRef.current?.click()}><Camera size={16}/>Take photo</button><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
     </>}
    </div>
@@ -161,7 +161,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
 
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
   {tab==='needs'&&needs.length>1&&<div className="ui-row" style={{justifyContent:'space-between'}}><span className="ui-small ui-muted">Changed Client setup? Let AI read these again.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy||processing} onClick={()=>checkAgain(needs)}>{checking.length>0?<><Loader2 size={14} className="ui-spin"/>Checking {checking.length}…</>:`Check all ${needs.length} again`}</button></div>}
-  <RuleSuggestions onOpenRules={()=>{openSetupSection('rules');navigate('setup')}}/>
+  <RuleSuggestions onOpenRules={()=>navigate('rules')}/>
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
    {tab==='rejected'?(rejected.length?rejected.map((r,i)=><RejectedRow key={r.id} item={r} index={i} open={open===r.id} onToggle={()=>setOpen(o=>o===r.id?'':r.id)}/>):<div className="ui-empty">Nothing rejected.</div>)
