@@ -106,7 +106,7 @@ export function parseStatement(text){
  if(closing!==null&&closing!==prev)return null
  const accountNo=text.match(/account(?:\s*(?:no\.?|number))?\s*[:#]?\s*([\d-]{6,})/i)?.[1]||''
  const bank=text.match(/^\s*([A-Z][\w&.' ]*\bBank\b[\w&.' ]*|Bank\s+[A-Z][\w&.' ]*)$/mi)?.[1]?.trim().split(/\s{2,}/)[0]||''
- const currency=text.match(/\b(USD|SGD|EUR|GBP|AUD|CNY|JPY|IDR|THB)\b/)?.[1]||'MYR'
+ const currency=text.match(/\b(USD|SGD|CAD|EUR|GBP|AUD|NZD|HKD|CNY|JPY|IDR|THB|PHP|INR|BND|AED)\b/)?.[1]||'MYR'
  return {currency,opening:start,closing:prev,rows:out,warnings,accountNo,bank}
 }
 

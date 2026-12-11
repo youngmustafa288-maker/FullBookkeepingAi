@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {X} from 'lucide-react'
 import {useBookkeeping} from '../bookkeeping/context'
+import {currencies} from '../lib/currencies'
 
 /** Small form to add a client company. After saving, the new client opens in Client setup. */
 export function NewClient({onClose,onCreated,inline=false}:{onClose?:()=>void;onCreated:(id:string)=>void;inline?:boolean}){
@@ -14,7 +15,7 @@ export function NewClient({onClose,onCreated,inline=false}:{onClose?:()=>void;on
   <div className="ui-spread"><h2 className="ui-h2">New client</h2>{onClose&&<button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Close" onClick={onClose}><X size={16}/></button>}</div>
   <label className="ui-field">Company name<input className="ui-input" autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Suria Retail Sdn Bhd" maxLength={120}/></label>
   <div className="ui-form__grid">
-   <label className="ui-field">Currency<select className="ui-select" value={currency} onChange={e=>setCurrency(e.target.value)}>{['MYR','SGD','USD'].map(c=><option key={c}>{c}</option>)}</select></label>
+   <label className="ui-field">Currency<select className="ui-select" value={currency} onChange={e=>setCurrency(e.target.value)}>{currencies.map(c=><option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></label>
    <label className="ui-field">SST registered<select className="ui-select" value={sst} onChange={e=>setSst(e.target.value as 'SST'|'Exempt')}><option value="Exempt">No</option><option value="SST">Yes</option></select></label>
   </div>
   {problem&&<div className="ui-alert">{problem}</div>}
