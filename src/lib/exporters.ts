@@ -20,7 +20,7 @@ const major=(n:number)=>(n/100).toFixed(2)
 const dmy=(d:string)=>d?`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`:''
 
 /** Reads "| Code | Name |" tables under ## Suppliers / ## Customers in the vendors context. */
-export function partyList(vendors:string,heading:'Suppliers'|'Customers'){
+export function partyList(vendors:string,heading:'Suppliers'|'Customers'|'Staff'|'Ignored names'){
  const out=new Map<string,string>()
  for(const line of readSection(vendors,heading).split(/\r?\n/)){
   const cells=line.split('|').map(c=>c.trim()).filter(Boolean)
@@ -47,9 +47,12 @@ export function planExport(state:BookState,software:string,documentIds:string[],
  const extraJournals=state.journals.filter(j=>journalIds.includes(j.id))
  const suppliers=partyList(state.contexts.vendors,'Suppliers'),customers=partyList(state.contexts.vendors,'Customers')
  const newSuppliers=new Set<string>(),newCustomers=new Set<string>()
+ const staff=partyList(state.contexts.vendors,'Staff'),ignored=partyList(state.contexts.vendors,'Ignored names')
  const code=(d:Document)=>{
-  if(isSales(d.kind)||d.kind==='customer-receipt'||d.kind==='customer-refund'){const c=customers.get(d.party.toLowerCase());if(!c)newCustomers.add(d.party);return c||''}
-  const c=suppliers.get(d.party.toLowerCase());if(!c&&d.kind!=='miscellaneous')newSuppliers.add(d.party);return c||''
+  const key=d.party.toLowerCase(),skip=ignored.has(key)
+  if(isSales(d.kind)||d.kind==='customer-receipt'||d.kind==='customer-refund'){const c=customers.get(key);if(!c&&!skip)newCustomers.add(d.party);return c||''}
+  // Staff claims use the staff code when the person is on the staff list.
+  const c=(/^employee-/.test(d.kind)?staff.get(key):undefined)||suppliers.get(key);if(!c&&!skip&&d.kind!=='miscellaneous')newSuppliers.add(d.party);return c||''
  }
  const ready:{doc:Document;journal:JournalEntry}[]=[]
  for(const d of docs){

@@ -10,6 +10,7 @@ import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
 import {openSetupSection,routeFiles,takeInboxFiles} from '../lib/setupFiles'
 import {RuleSuggestions} from '../components/RuleSuggestions'
+import {NewParties} from '../components/NewParties'
 import {MonthChips,inMonth,useSharedMonth} from '../components/MonthChips'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
@@ -168,6 +169,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
   {tab==='needs'&&needs.length>1&&<div className="ui-row" style={{justifyContent:'space-between'}}><span className="ui-small ui-muted">Changed Client setup? Let AI read these again.</span><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy||processing} onClick={()=>checkAgain(needs)}>{checking.length>0?<><Loader2 size={14} className="ui-spin"/>Checking {checking.length}…</>:`Check all ${needs.length} again`}</button></div>}
   <RuleSuggestions onOpenRules={()=>navigate('rules')}/>
+  <NewParties/>
 
   <div style={{display:'flex',flexDirection:'column',gap:8}}>
    {tab==='rejected'?(rejected.length?rejected.map((r,i)=><RejectedRow key={r.id} item={r} index={i} open={open===r.id} onToggle={()=>setOpen(o=>o===r.id?'':r.id)}/>):<div className="ui-empty">Nothing rejected.</div>)

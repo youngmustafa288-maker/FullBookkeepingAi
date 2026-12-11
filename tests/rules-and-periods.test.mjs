@@ -17,3 +17,4 @@ test('old documents keep their month; locked, future and very old dates are flag
  assert.match(periodWarnings([doc('2026-12-20')],'2026-12-11',null)[0],/after today/)
  assert.match(periodWarnings([doc('2025-11-01')],'2026-12-11',null)[0],/year old/)
 })
+
