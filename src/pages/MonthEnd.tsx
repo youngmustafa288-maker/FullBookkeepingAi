@@ -4,6 +4,7 @@ import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {useProcessor,acceptedFiles} from '../context/ProcessorContext'
 import {closingReadiness,monthEnd} from '../bookkeeping/closing.mjs'
+import {useSharedMonth} from '../components/MonthChips'
 import {parseChart} from '../bookkeeping/ledger.mjs'
 import {MonthEndClosePanel} from '../components/MonthEndClosePanel'
 import {ReviewDrawer} from '../components/ReviewDrawer'
@@ -31,7 +32,9 @@ export function MonthEnd({navigate}:{navigate:(p:PageId)=>void}){
  const recurringFile=useRef<HTMLInputElement>(null)
  const client=clients.find(c=>c.id===activeClientId)
  const currency=client?.currency||'MYR'
- const [month,setMonth]=useState(()=>addMonths(malaysiaToday().slice(0,7),-1))
+ // Month-end works on one month: the one picked on other tabs, else last month.
+ const [shared,setShared]=useSharedMonth()
+ const month=shared!=='all'?shared:addMonths(malaysiaToday().slice(0,7),-1),setMonth=setShared
  const [form,setForm]=useState<typeof blankForm|null>(null),[drawer,setDrawer]=useState<ReviewItem|null>(null),[problem,setProblem]=useState(''),[showClose,setShowClose]=useState(false)
  const asOf=monthEnd(month)
  const basis=readSetting(state.contexts.profile,'basis')||'accrual'

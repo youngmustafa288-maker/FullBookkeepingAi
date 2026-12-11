@@ -10,6 +10,7 @@ import {planExport,partyList,toBlob,type ExportFile,type ExportIssue} from '../l
 import {partyTable} from '../lib/listImport'
 import {readSection,writeSection} from '../lib/clientSettings'
 import {ListViewer} from '../components/ListViewer'
+import {MonthChips,useSharedMonth} from '../components/MonthChips'
 import {makeZip,saveBlob} from '../lib/zip'
 import type {PageId} from '../types'
 
@@ -18,11 +19,10 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const {state,act,busy,error:bookError}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
  const software=readSetting(state.contexts.profile,'accounting_software')||''
- const [onlyNew,setOnlyNew]=useState(true),[month,setMonth]=useState('all'),[off,setOff]=useState<Set<string>>(new Set()),[open,setOpen]=useState(''),[working,setWorking]=useState(false),[problem,setProblem]=useState(''),[done,setDone]=useState(''),[openType,setOpenType]=useState<string|null>(null),[viewing,setViewing]=useState<Entry|null>(null)
+ const [onlyNew,setOnlyNew]=useState(true),[month,setMonth]=useSharedMonth(),[off,setOff]=useState<Set<string>>(new Set()),[open,setOpen]=useState(''),[working,setWorking]=useState(false),[problem,setProblem]=useState(''),[done,setDone]=useState(''),[openType,setOpenType]=useState<string|null>(null),[viewing,setViewing]=useState<Entry|null>(null)
 
  const exportedDocs=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
  const exportedJournals=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.journalIds)),[state.exports])
- const months=[...new Set(state.documents.filter(d=>d.status==='approved'&&!d.opening).map(d=>d.date.slice(0,7)))].sort().reverse()
  const inScope=(date:string)=>month==='all'||date.startsWith(month)
  const docs=state.documents.filter(d=>d.status==='approved'&&!d.opening&&inScope(d.date)&&(!onlyNew||!exportedDocs.has(d.id)))
  const adjustments=state.journals.filter(j=>j.kind==='adjustment'&&inScope(j.date)&&(!onlyNew||!exportedJournals.has(j.id)))
@@ -71,11 +71,11 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
   <div className="ui-head">
    <div><p className="ui-kicker">{client?.name} · {docs.length+adjustments.length} ready</p><h1 className="ui-h1">Export</h1></div>
    <div className="ui-row">
-    <select className="ui-select" value={month} onChange={e=>setMonth(e.target.value)} aria-label="Period"><option value="all">All months</option>{months.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select>
     <button className={`ui-toggle${onlyNew?' on':''}`} onClick={()=>setOnlyNew(v=>!v)}><i>{onlyNew&&<Check size={12}/>}</i>Only new</button>
    </div>
   </div>
 
+  <MonthChips dates={state.documents.filter(d=>d.status==='approved'&&!d.opening&&(!onlyNew||!exportedDocs.has(d.id))).map(d=>d.date)} month={month} onChange={setMonth}/>
   {docMonths.length>1&&<div className="ui-small ui-muted">Includes {docMonths.map(([m,n])=>`${monthName(m)} (${n})`).join(' · ')}. Each entry keeps its own date, so it lands in the right month in {softwareName(software)}.</div>}
 
   <div className="ui-card ui-form">

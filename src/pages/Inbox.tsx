@@ -10,10 +10,11 @@ import {SortingPanel} from '../components/SortingPanel'
 import {CloseAlert} from '../components/CloseAlert'
 import {openSetupSection,routeFiles,takeInboxFiles} from '../lib/setupFiles'
 import {RuleSuggestions} from '../components/RuleSuggestions'
+import {MonthChips,inMonth,useSharedMonth} from '../components/MonthChips'
 import {AiMark} from '../components/AiButton'
 import {caseKind,labelFor,singularFor} from '../lib/docTypes'
 import {evidenceUrl} from '../lib/evidence'
-import {MAX_RULES,readRules,writeRules} from '../lib/clientSettings'
+import {MAX_RULES,monthName,readRules,writeRules} from '../lib/clientSettings'
 import {parseChart} from '../bookkeeping/ledger.mjs'
 import type {PageId,ReviewItem} from '../types'
 
@@ -65,11 +66,15 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  const saveRule=async(rule:string)=>{setProblem('');try{if(rules.includes(rule))return true;if(rules.length>=MAX_RULES)throw Error(`You have ${MAX_RULES} rules. Remove one in Client setup first.`);await act('context',{slot:'policies',content:writeRules(state.contexts.policies,[...rules,rule])});return true}catch(e){setProblem(e instanceof Error?e.message:'Could not save the rule.');return false}}
 
  const exported=useMemo(()=>new Set((state.exports||[]).flatMap(e=>e.documentIds)),[state.exports])
- const rows=useMemo(()=>reviews.filter(r=>r.clientId===activeClientId).map(r=>{
+ const [month,setMonth]=useSharedMonth()
+ const allRows=useMemo(()=>reviews.filter(r=>r.clientId===activeClientId).map(r=>{
   const c=state.cases.find(x=>x.id===r.id)
   return {...r,kind:c?caseKind(c):String(r.fields.kind||'miscellaneous')}
  }),[reviews,state.cases,activeClientId])
- const done=useMemo(()=>state.documents.filter(d=>d.status==='approved'&&!d.opening).slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
+ const allDone=useMemo(()=>state.documents.filter(d=>d.status==='approved'&&!d.opening).slice().reverse().map(d=>recordDetails.find(r=>r.id===d.id)).filter(Boolean).map(r=>({...(r as ReviewItem),kind:String((r as ReviewItem).fields.kind||'miscellaneous')})),[state.documents,recordDetails])
+ // Cards and done items for the month picked at the top (by document date).
+ const rows=allRows.filter(r=>inMonth(month,r.date)),done=allDone.filter(r=>inMonth(month,r.date))
+ const monthDates=[...allRows,...allDone.filter(d=>!exported.has(d.id))].map(r=>r.date)
  const needs=rows.filter(r=>r.exception),ready=rows.filter(r=>!r.exception)
  // Rejected by a person or by AI (duplicates). Cards replaced by an answer are not shown.
  const rejected=useMemo(()=>[
@@ -100,7 +105,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
  return <>
   <div className="ui-head ui-rise">
    <div>
-    <p className="ui-kicker">{client.name} · ready to export</p>
+    <p className="ui-kicker">{client.name} · ready to export{month!=='all'?` · ${monthName(month)}`:''}</p>
     <h1 className="ui-h1 ui-h1--big"><span style={{color:'inherit',fontVariantNumeric:'tabular-nums'}}>{count}</span><span> / {total}</span></h1>
    </div>
    <button className="ui-btn ui-btn--primary ui-btn--lg" onClick={()=>navigate('export')}>Export to your accounting system<ArrowRight size={16}/></button>
@@ -150,6 +155,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
   </div>
 
   <div className="ui-section ui-rise" style={{animationDelay:'.14s'}}>
+   <MonthChips dates={monthDates} month={month} onChange={setMonth}/>
    <div className="ui-pills" role="tablist">
     {([['needs',`Needs you ${needs.length}`],['ready',`Ready to approve ${ready.length}`],['failed',`Can't read ${failed.length}`],['done',`Done ${done.length}`],['rejected',`Rejected ${rejected.length}`]] as [Tab,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}
    </div>

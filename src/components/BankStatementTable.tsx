@@ -7,6 +7,8 @@ import {hasStoredFile} from '../lib/evidence'
 import {ListViewer} from './ListViewer'
 import {DocViewer} from './DocViewer'
 import {DocThumb} from './DocThumb'
+import {MonthChips,inMonth,useSharedMonth} from './MonthChips'
+import {monthName} from '../lib/clientSettings'
 
 const money=(c:number)=>c?(Math.abs(c)/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):''
 const day=(d:string)=>{if(!d)return '';const [y,m,dd]=d.split('-');return `${dd}/${m}/${y}`}
@@ -16,6 +18,7 @@ type Row=Record<string,string>
 export function BankStatementTable({currency}:{currency:string}){
  const {state,act,busy}=useBookkeeping()
  const accounts=[...new Set((state.bankStatements||[]).filter(b=>b.currency===currency).map(b=>b.account))].sort()
+ const [month,setMonth]=useSharedMonth()
  const [pick,setPick]=useState(''),[view,setView]=useState<'statement'|'books'|null>(null)
  const account=accounts.includes(pick)?pick:accounts[0]||''
  const chart=useMemo(()=>{try{return parseChart(state.contexts.glCodes)}catch{return new Map()}},[state.contexts.glCodes])
@@ -29,13 +32,21 @@ export function BankStatementTable({currency}:{currency:string}){
   const lines=state.bankRows.filter(r=>r.statementId===st.id).map(r=>{
    balance+=r.amount
    const m=state.matches.find(x=>x.bankId===r.id),d=m?docs.get(m.documentId):undefined
-   return {Date:day(r.date),Description:r.reference||'(no description)',Debit:r.amount<0?money(r.amount):'',Credit:r.amount>0?money(r.amount):'',Balance:money(balance)||'0.00','Matched to':d?`${d.reference} · ${d.party}`:'Not matched',_source:d?.evidence||'',_open:d?'':'1',_id:r.id}
+   return {Date:day(r.date),Description:r.reference||'(no description)',Debit:r.amount<0?money(r.amount):'',Credit:r.amount>0?money(r.amount):'',Balance:money(balance)||'0.00','Matched to':d?`${d.reference} · ${d.party}`:'Not matched',_source:d?.evidence||'',_open:d?'':'1',_id:r.id,_date:r.date,_bal:String(balance)}
   })
   return [{Date:'',Description:'Opening balance',Debit:'',Credit:'',Balance:money(st.opening)||'0.00','Matched to':'',_source:'',_open:''},...lines,{Date:day(st.endDate),Description:'Closing balance',Debit:'',Credit:'',Balance:money(st.closing)||'0.00','Matched to':'',_source:'',_open:''}]
  })
- const books:Row[]=cashbook(state,'9999-12-31',currency,account).filter(d=>!d.matched).map(d=>({Date:day(d.date),Reference:d.reference,Party:d.party,Debit:d.signedAmount<0?money(d.signedAmount):'',Credit:d.signedAmount>0?money(d.signedAmount):'',_source:d.evidence||''}))
- const lineCount=rows.length-statements.length*2,open=rows.filter(r=>r._open).length
- const summary=`${lineCount} lines · ${open?`${open} not matched`:'all matched'}`
+ const books:Row[]=cashbook(state,'9999-12-31',currency,account).filter(d=>!d.matched&&inMonth(month,d.date)).map(d=>({Date:day(d.date),Reference:d.reference,Party:d.party,Debit:d.signedAmount<0?money(d.signedAmount):'',Credit:d.signedAmount>0?money(d.signedAmount):'',_source:d.evidence||''}))
+ // One month picked: only its lines, with the balance before and after them.
+ const monthRows=(()=>{
+  if(month==='all')return rows
+  const lines=rows.filter(r=>r._id&&inMonth(month,r._date))
+  if(!lines.length)return []
+  const first=lines[0],last=lines[lines.length-1],before=Number(first._bal)-(first.Credit?1:-1)*Math.round(Number((first.Credit||first.Debit).replace(/,/g,''))*100)
+  return [{Date:'',Description:'Opening balance',Debit:'',Credit:'',Balance:money(before)||'0.00','Matched to':'',_source:'',_open:''},...lines,{Date:'',Description:'Closing balance',Debit:'',Credit:'',Balance:last.Balance,'Matched to':'',_source:'',_open:''}]
+ })()
+ const lineCount=month==='all'?rows.length-statements.length*2:Math.max(0,monthRows.length-2),open=monthRows.filter(r=>r._open).length
+ const summary=`${lineCount} line${lineCount===1?"":"s"} · ${open?`${open} not matched`:'all matched'}`
  const [doc,setDoc]=useState<{evidence:string;title:string}|null>(null)
  const openDoc=(evidence:string,title:string)=>setDoc({evidence,title})
  // Links to the source file (opens inside the app), and "Not matched" in red.
@@ -60,13 +71,14 @@ export function BankStatementTable({currency}:{currency:string}){
      <button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setView('statement')} title="Full screen, with tools for unmatched lines"><Maximize2 size={14}/>Full screen</button>
     </span>
    </div>
-   {table(['Date','Description','Debit','Credit','Balance','Matched to'],['Debit','Credit','Balance'],rows)}
+   <MonthChips dates={state.bankRows.filter(r=>r.account===account&&r.currency===currency).map(r=>r.date)} month={month} onChange={setMonth}/>
+   {monthRows.length?table(['Date','Description','Debit','Credit','Balance','Matched to'],['Debit','Credit','Balance'],monthRows):<div className="ui-empty">No statement lines in {monthName(month)}.</div>}
   </div>
   <div className="ui-card ui-form">
    <div><h2 className="ui-h2">In the books, not on the statement</h2><p className="ui-hint">{books.length?`${books.length} payment${books.length===1?'':'s'} or receipt${books.length===1?'':'s'}`:'None. Everything in the books is on the statement.'}</p></div>
    {books.length>0&&table(['Date','Reference','Party','Debit','Credit'],['Debit','Credit'],books)}
   </div>
-  {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={rows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)} footer={<StatementRowTools statements={statements} openLines={state.bankRows.filter(r=>rows.some(x=>x._id===r.id&&x._open))} bankCode={code} chart={[...chart.values()].filter(a=>a.active&&a.code!==code)} currency={currency} act={act} busy={busy}/>}/>}
+  {view==='statement'&&<ListViewer title={`Bank statement · ${bankName}`} subtitle={summary} columns={['Date','Description','Debit','Credit','Balance','Matched to']} right={['Debit','Credit','Balance']} rows={monthRows} cell={cell} fileName={`Bank statement ${code||account}`} onClose={()=>setView(null)} footer={<StatementRowTools statements={statements} openLines={state.bankRows.filter(r=>rows.some(x=>x._id===r.id&&x._open))} bankCode={code} chart={[...chart.values()].filter(a=>a.active&&a.code!==code)} currency={currency} act={act} busy={busy}/>}/>}
   {view==='books'&&<ListViewer title="In the books, not on the statement" subtitle={bankName} columns={['Date','Reference','Party','Debit','Credit']} right={['Debit','Credit']} rows={books} cell={cell} fileName={`Not on statement ${code||account}`} onClose={()=>setView(null)}/>}
  </div>
 }

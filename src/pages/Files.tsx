@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react'
 import {ChevronRight,Download,Eye,FileSpreadsheet,Search} from 'lucide-react'
 import {DocViewer} from '../components/DocViewer'
 import {DocThumb} from '../components/DocThumb'
+import {useSharedMonth} from '../components/MonthChips'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {caseKind,fileNameFor,labelFor,originalName} from '../lib/docTypes'
@@ -21,7 +22,8 @@ export function Files(){
  const {activeClientId,clients}=useApp()
  const {state}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
- const [year,setYear]=useState(''),[month,setMonth]=useState(''),[kind,setKind]=useState(''),[q,setQ]=useState(''),[busy,setBusy]=useState(''),[note,setNote]=useState(''),[view,setView]=useState<'folders'|'uploads'>('folders'),[viewing,setViewing]=useState<Entry|null>(null)
+ const [picked]=useSharedMonth()
+ const [year,setYear]=useState(picked!=='all'?picked.slice(0,4):''),[month,setMonth]=useState(picked!=='all'?picked:''),[kind,setKind]=useState(''),[q,setQ]=useState(''),[busy,setBusy]=useState(''),[note,setNote]=useState(''),[view,setView]=useState<'folders'|'uploads'>('folders'),[viewing,setViewing]=useState<Entry|null>(null)
 
  /** Every file with its review history: who approved it, whether it was edited, and so on. */
  const entries=useMemo(()=>{
