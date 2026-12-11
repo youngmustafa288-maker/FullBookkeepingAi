@@ -20,7 +20,7 @@
     },
     "api/generate-config.ts": {
       "maxDuration": 60,
-      "includeFiles": "server/**"
+      "includeFiles": "{server/**,workflow/references/**}"
     },
     "api/ocr.ts": {
       "maxDuration": 60,

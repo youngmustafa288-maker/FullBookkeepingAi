@@ -1,31 +1,41 @@
 import {useState} from 'react'
-import {ChevronDown,Pencil,Plus,Trash2} from 'lucide-react'
+import {ArrowUp,Loader2,Pencil,Plus,Trash2} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
 import {RuleSuggestions} from '../components/RuleSuggestions'
 import {MAX_RULES,readRules,writeRules} from '../lib/clientSettings'
-import baseRules from '../../workflow/references/rules.md?raw'
-
-/** The built-in rules AI follows for every client, read from the same file the AI gets. */
-const builtIn=(()=>{
- const out:{title:string;rules:string[]}[]=[]
- let cur:{title:string;rules:string[]}|null=null
- for(const line of baseRules.split(/\r?\n/)){
-  const h=line.match(/^##\s+(.+)$/)
-  if(h){cur={title:h[1].trim(),rules:[]};out.push(cur);continue}
-  const b=line.match(/^\s*-\s+(.+)$/)
-  if(b&&cur)cur.rules.push(b[1].replace(/`/g,'').trim())
-  else if(cur&&line.trim()&&!/^#/.test(line)&&cur.title==='Document type')cur.rules.push(line.trim())
- }
- return out.filter(s=>s.rules.length)
-})()
+import {apiPost} from '../lib/api'
+import {AiMark} from '../components/AiButton'
 
 export function Rules(){
  const {activeClientId,clients}=useApp()
  const {state,act,busy,error:bookError}=useBookkeeping()
  const client=clients.find(c=>c.id===activeClientId)
  const rules=readRules(state.contexts.policies)
- const [rule,setRule]=useState(''),[editing,setEditing]=useState(-1),[draft,setDraft]=useState(''),[problem,setProblem]=useState(''),[showBase,setShowBase]=useState(false)
+ type Proposed={text:string;replaces:string}
+ type Msg={role:'user'|'assistant';content:string;rules?:Proposed[];remove?:string[];options?:string[]}
+ const [chat,setChat]=useState<Msg[]>([]),[question,setQuestion]=useState(''),[asking,setAsking]=useState(false)
+ const ask=async(text:string)=>{
+  const q=text.replace(/\s+/g,' ').trim();if(!q||asking)return
+  const next=[...chat,{role:'user' as const,content:q}];setChat(next);setQuestion('');setAsking(true);setProblem('')
+  try{
+   const r=await apiPost('generate-config',{clientId:activeClientId,mode:'rules',conversation:next.map(m=>({role:m.role,content:m.content+(m.rules?.length?`\nProposed rules: ${m.rules.map(x=>x.text).join(' | ')}`:'')}))})
+   setChat([...next,{role:'assistant',content:String(r.reply||'Done.'),rules:Array.isArray(r.rules)?r.rules:[],remove:Array.isArray(r.remove)?r.remove:[],options:Array.isArray(r.answer_options)?r.answer_options:[]}])
+  }catch(e){setChat(next);setProblem(e instanceof Error?e.message:'AI could not answer. Try again.')}
+  finally{setAsking(false)}
+ }
+ /** Add AI's rules; a rule that replaces an old one takes its place. */
+ const take=async(list:Proposed[])=>{
+  let next=[...rules]
+  for(const r of list){
+   if(next.some(x=>x.toLowerCase()===r.text.toLowerCase()))continue
+   const at=r.replaces?next.indexOf(r.replaces):-1
+   if(at>=0)next[at]=r.text;else next.push(r.text)
+  }
+  if(next.length>MAX_RULES){setProblem(`That makes more than ${MAX_RULES} rules. Remove some first.`);return}
+  await save(next)
+ }
+ const [rule,setRule]=useState(''),[editing,setEditing]=useState(-1),[draft,setDraft]=useState(''),[problem,setProblem]=useState('')
 
  const save=async(next:string[])=>{
   setProblem('')
@@ -47,10 +57,31 @@ export function Rules(){
  return <div className="ui-section">
   <div className="ui-head">
    <div><p className="ui-kicker">{client?.name}</p><h1 className="ui-h1">Rules</h1>
-   <p className="ui-hint">AI follows these on every document for this client. Your rules come first.</p></div>
+   <p className="ui-hint">How AI handles this client's documents.</p></div>
   </div>
 
   {problem&&problem!==bookError&&<div className="ui-alert" role="alert">{problem}</div>}
+
+  <div className="ui-card ui-form">
+   <div className="ui-row" style={{gap:10}}><span className="ui-ai-mark"><AiMark size={14}/></span><div><h2 className="ui-h2">Ask AI</h2><p className="ui-hint">Tell AI how this client works, in your own words. It writes the rule for you.</p></div></div>
+   {chat.length>0&&<div className="ui-askrules">{chat.map((m,i)=><div key={i} className={`ui-askrules__msg ${m.role==='user'?'you':''}`}>
+    <span>{m.content}</span>
+    {m.rules?.map((r,j)=>{const added=rules.some(x=>x.toLowerCase()===r.text.toLowerCase())
+     return <div key={j} className="ui-learned">
+      <span className="ui-grow">{r.replaces&&<small>Replaces: {r.replaces}</small>}{r.text}</span>
+      <button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy||added} onClick={()=>void take([r])}>{added?'Added':r.replaces?'Update rule':'Add rule'}</button>
+     </div>})}
+    {m.rules&&m.rules.filter(r=>!rules.some(x=>x.toLowerCase()===r.text.toLowerCase())).length>1&&<div className="ui-row"><button className="ui-btn ui-btn--soft ui-btn--sm" disabled={busy} onClick={()=>void take(m.rules!)}>Add all</button></div>}
+    {m.remove?.map((r,j)=><div key={`r${j}`} className="ui-learned"><span className="ui-grow"><small>Remove</small>{r}</span><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy||!rules.includes(r)} onClick={()=>void save(rules.filter(x=>x!==r))}>{rules.includes(r)?'Remove':'Removed'}</button></div>)}
+    {i===chat.length-1&&m.options&&m.options.length>0&&<div className="ui-chips ui-chips--wrap">{m.options.map(o=><button key={o} disabled={asking} onClick={()=>void ask(o)}>{o}</button>)}</div>}
+   </div>)}
+    {asking&&<div className="ui-askrules__msg"><span className="ui-muted"><Loader2 size={14} className="spin"/> Thinking…</span></div>}
+   </div>}
+   <form className="ui-composer" onSubmit={e=>{e.preventDefault();void ask(question)}}>
+    <input value={question} onChange={e=>setQuestion(e.target.value)} maxLength={600} placeholder='e.g. "Petrol and toll go to motor vehicle" or "What do you do with SST?"' aria-label="Ask AI about rules"/>
+    <button className="ui-btn ui-btn--dark ui-btn--sm" disabled={asking||!question.trim()} aria-label="Send"><ArrowUp size={15}/></button>
+   </form>
+  </div>
 
   <RuleSuggestions/>
 
@@ -72,7 +103,7 @@ export function Rules(){
         <button className="ui-btn ui-btn--ghost ui-btn--sm" aria-label="Remove rule" title="Remove" disabled={busy} onClick={()=>void save(rules.filter((_,j)=>j!==i))}><Trash2 size={14}/></button>
        </>}
     </div>)}
-    {!rules.length&&<div className="ui-empty">No rules yet. Add one below, or add the ones AI suggests from your answers.</div>}
+    {!rules.length&&<div className="ui-empty">No rules yet. Ask AI above, or type one below.</div>}
    </div>
    <form className="ui-row" onSubmit={e=>{e.preventDefault();void add()}}>
     <input className="ui-input ui-grow" value={rule} maxLength={200} onChange={e=>setRule(e.target.value)} placeholder='e.g. "Grab is always 6200 Travel"' aria-label="New rule"/>
@@ -80,16 +111,5 @@ export function Rules(){
    </form>
   </div>
 
-  <div className="ui-card ui-form">
-   <button className="ui-spread" style={{background:'none',border:0,padding:0,textAlign:'left',cursor:'pointer',width:'100%'}} onClick={()=>setShowBase(o=>!o)} aria-expanded={showBase}>
-    <div><h2 className="ui-h2">Built-in rules</h2><p className="ui-hint">What AI does for every client. You can't change these, but your rules win.</p></div>
-    <ChevronDown size={18} style={{transform:showBase?'rotate(180deg)':undefined,transition:'transform .2s'}}/>
-   </button>
-   {showBase&&builtIn.map(s=><div key={s.title}>
-    <p className="ui-kicker" style={{margin:'6px 0'}}>{s.title}</p>
-    <div className="ui-filelist">{s.rules.map((r,i)=><div key={i} className="ui-rule"><span>{r}</span></div>)}</div>
-   </div>)}
-   {showBase&&<p className="ui-hint">AI also uses the chart of accounts, key accounts, suppliers and customers from Client setup.</p>}
-  </div>
  </div>
 }

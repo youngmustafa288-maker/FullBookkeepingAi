@@ -703,3 +703,11 @@ body.is-dragging-files .ui-dropzone { outline: 1.5px dashed #b8bff8; outline-off
 .ui-picker__days button:disabled { color: var(--faint); opacity: .4; cursor: default; }
 .ui-picker__foot { display: flex; justify-content: flex-end; padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--line); }
 .ui-picker__foot button { border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 500; cursor: pointer; }
+
+/* Ask AI to write rules */
+.ui-askrules { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow: auto; }
+.ui-askrules__msg { display: flex; flex-direction: column; gap: 8px; align-self: flex-start; max-width: 100%; font-size: 14px; line-height: 1.5; }
+.ui-askrules__msg > span { background: var(--canvas); padding: 10px 14px; border-radius: 16px 16px 16px 4px; }
+.ui-askrules__msg.you { align-self: flex-end; }
+.ui-askrules__msg.you > span { background: var(--ink); color: #fff; border-radius: 16px 16px 4px 16px; }
+.ui-askrules__msg .ui-muted { display: inline-flex; align-items: center; gap: 6px; }
