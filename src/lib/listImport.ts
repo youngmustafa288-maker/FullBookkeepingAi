@@ -72,17 +72,41 @@ export function taxTable(rows:{code:string;name:string;rate:string}[]){
  return ['| Code | Description | Rate |','|---|---|---|',...rows.map(r=>`| ${esc(r.code)} | ${esc(r.name)} | ${esc(r.rate)} |`)].join('\n')
 }
 
-/** Key accounts the AI needs, with words to spot them in an uploaded chart. */
+/** Key accounts the AI needs. `tag` spots the software's own account type (AutoCount, SQL Account); `strong` is a sure name match; `re` is a loose one. */
 export const keyAccounts=[
- {id:'bank',label:'Main bank account',re:/bank|current account|maybank|cimb|public bank|rhb|hong leong|ambank/i,type:'Asset',required:true},
- {id:'debtors',label:'Trade debtors',re:/trade (debtors|receivable)|accounts receivable|debtors control/i,type:'Asset',required:true},
- {id:'creditors',label:'Trade creditors',re:/trade (creditors|payable)|accounts payable|creditors control/i,type:'Liability',required:true},
- {id:'sales',label:'Sales',re:/^sales|revenue/i,type:'Revenue',required:true},
- {id:'purchases',label:'Purchases',re:/^purchase|cost of (sales|goods)/i,type:'Expense',required:true},
- {id:'sst',label:'SST payable',re:/sst|service tax|sales tax|gst/i,type:'Liability',required:false},
- {id:'charges',label:'Bank charges',re:/bank charge|bank fee/i,type:'Expense',required:false},
- {id:'claims',label:'Staff claims payable',re:/claim|accrued|other payable/i,type:'Liability',required:false},
+ {id:'bank',label:'Main bank account',question:'Which is the main bank account?',tag:/\bbank\b/i,strong:/bank/i,re:/bank|current account|maybank|cimb|public bank|rhb|hong leong|ambank/i,type:'Asset',required:true},
+ {id:'debtors',label:'Trade debtors',question:'Which account holds what customers owe?',tag:/debtor|receivable/i,strong:/trade (debtors?|receivables?)|accounts? receivable|debtors? control/i,re:/debtor|receivable/i,type:'Asset',required:true},
+ {id:'creditors',label:'Trade creditors',question:'Which account holds what you owe suppliers?',tag:/creditor|payable/i,strong:/trade (creditors?|payables?)|accounts? payable|creditors? control/i,re:/creditor|payable/i,type:'Liability',required:true},
+ {id:'sales',label:'Sales',question:'Which is the main sales account?',tag:/^sales$/i,strong:/^(sales|revenue|turnover)$/i,re:/^sales|revenue/i,type:'Revenue',required:true},
+ {id:'purchases',label:'Purchases',question:'Which is the main purchases account?',tag:/^purchases?$|cost of (sales|goods)/i,strong:/^(purchases?|cost of (sales|goods sold))$/i,re:/^purchase|cost of (sales|goods)/i,type:'Expense',required:true},
+ {id:'sst',label:'SST payable',question:'Which account is SST payable?',tag:null,strong:/\bsst\b|service tax|sales tax/i,re:/sst|service tax|sales tax|gst/i,type:'Liability',required:false},
+ {id:'charges',label:'Bank charges',question:'Which account is bank charges?',tag:null,strong:/bank (charges?|fees?)/i,re:/bank charge|bank fee/i,type:'Expense',required:false},
+ {id:'claims',label:'Staff claims payable',question:'Which account holds staff claims?',tag:null,strong:/(staff|employee) claims?|claims? payable/i,re:/claim|accrued|other payable/i,type:'Liability',required:false},
 ] as const
+export type KeyQuestion={id:string;label:string;question:string;options:{code:string;name:string}[]}
+/** Picks key accounts from a chart. Sure picks are saved; a real choice becomes a question. Optional ones are only taken on a sure match. */
+export function pickKeyAccounts(rows:{code:string;name:string;type:string}[]){
+ const chart=rows.map(r=>({code:r.code,name:r.name,raw:r.type||'',type:glType(r.type||'',r.name)}))
+ const picks:Record<string,string>={},asks:KeyQuestion[]=[]
+ const opt=(list:typeof chart)=>list.map(a=>({code:a.code,name:a.name}))
+ for(const k of keyAccounts){
+  const ofType=chart.filter(a=>a.type===k.type)
+  let hits=k.tag?ofType.filter(a=>k.tag.test(a.raw)):[]
+  if(hits.length>1){const sure=hits.filter(a=>k.strong.test(a.name));if(sure.length)hits=sure}
+  if(!hits.length)hits=ofType.filter(a=>k.strong.test(a.name))
+  if(hits.length===1){picks[k.id]=hits[0].code;continue}
+  if(!k.required)continue
+  if(hits.length>1){asks.push({id:k.id,label:k.label,question:k.question,options:opt(hits)});continue}
+  const loose=ofType.filter(a=>k.re.test(a.name))
+  if(loose.length===1){picks[k.id]=loose[0].code;continue}
+  asks.push({id:k.id,label:k.label,question:loose.length?k.question:`No ${k.label.toLowerCase()} account found. Which one should AI use?`,options:opt(loose.length?loose:ofType.length?ofType:chart)})
+ }
+ return {picks,asks}
+}
+/** "Bank - Maybank current" → "Bank - Maybank": the label bank statements are linked by. */
+export function bankLabel(name:string){
+ return name.replace(/\s*[-–]\s*(current|savings|business).*$/i,'').replace(/\b(current|savings)\s+account\b/i,'').trim()||name
+}
 export function readKeyAccounts(text:string){
  const out:Record<string,string>={}
  for(const k of keyAccounts){const m=text.match(new RegExp(`^-\\s*${k.label}:\\s*([^\\s(]+)`,'mi'));if(m)out[k.id]=m[1]}

@@ -74,6 +74,8 @@ Client setup must be done before the AI will process documents:
    - SST payable, Bank charges, Staff claims payable → optional
    - **Bank name** → links uploaded bank statements to the main bank account
 
+   Picked automatically when the chart is uploaded (`pickKeyAccounts` in `src/lib/listImport.ts`): it uses the software's account type (e.g. AutoCount "Bank", "Debtor") or a clear name match. The user is only asked when there is a real choice, like two bank accounts. Optional ones are only picked on a sure match.
+
    Saved into `glCodes` (for the AI) and `controlAccounts` (for recon and month-end checks).
 4. Rules and policies
 

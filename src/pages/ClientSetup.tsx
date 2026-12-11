@@ -11,7 +11,7 @@ import {partyList} from '../lib/exporters'
 import {exportGuides} from '../lib/exportGuides'
 import {setupKindFromName,takeSetupFiles,takeSetupSection} from '../lib/setupFiles'
 import {RuleSuggestions} from '../components/RuleSuggestions'
-import {glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
+import {bankLabel,glTable,glType,guessColumns,keyAccounts,keyAccountsBody,listKinds,partyTable,pickKeyAccounts,readGrid,readKeyAccounts,rowsFrom,taxTable,type ListKind} from '../lib/listImport'
 
 type Draft={kind:ListKind;file:string;grid:string[][];cols:ReturnType<typeof guessColumns>}
 const companyFields=[
@@ -33,7 +33,7 @@ export function ClientSetup(){
  const [company,setCompany]=useState<Record<string,string>>(()=>Object.fromEntries(companyFields.map(f=>[f.key,readSetting(ctx.profile,f.key)||(f.key==='company'?client?.name||'':f.key==='sst_registered'?(client?.taxRegime==='SST'?'yes':'no'):f.options?.[0]||'')])))
  const [keys,setKeys]=useState<Record<string,string>>(()=>{
   const found=readKeyAccounts(ctx.glCodes)
-  try{const chart=[...parseChart(ctx.glCodes).values()];for(const k of keyAccounts)if(!found[k.id]){const hit=chart.find(a=>a.active&&a.type===k.type&&k.re.test(a.name));if(hit)found[k.id]=hit.code}}catch{/* no chart yet */}
+  try{const {picks}=pickKeyAccounts([...parseChart(ctx.glCodes).values()].filter(a=>a.active));for(const [id,code] of Object.entries(picks))if(!found[id])found[id]=code}catch{/* no chart yet */}
   return found
  })
  const [bankName,setBankName]=useState(()=>Object.keys(state.controlAccounts?.banks||{})[0]||[...new Set(state.bankRows.map(r=>r.account))][0]||'Main bank')
@@ -43,7 +43,7 @@ export function ClientSetup(){
  const [done,setDone]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(`bookai-setup:${activeClientId}`)||'{}')}catch{return {}}})
 
  const accounts=useMemo(()=>{try{return [...parseChart(ctx.glCodes).values()].filter(a=>a.active)}catch{return []}},[ctx.glCodes])
- useEffect(()=>{if(bankName!=='Main bank'||!keys.bank)return;const n=accounts.find(a=>a.code===keys.bank)?.name;if(n)setBankName(n.replace(/\s*[-–]\s*(current|savings|business).*$/i,'').replace(/\b(current|savings)\s+account\b/i,'').trim()||n)},[keys.bank,accounts])
+ useEffect(()=>{if(bankName!=='Main bank'||!keys.bank)return;const n=accounts.find(a=>a.code===keys.bank)?.name;if(n)setBankName(bankLabel(n))},[keys.bank,accounts])
  const counts:Record<ListKind,number>={gl:accounts.length,suppliers:partyList(ctx.vendors,'Suppliers').size,customers:partyList(ctx.vendors,'Customers').size,tax:readSection(ctx.policies,'Tax codes').split('\n').filter(l=>/^\|/.test(l)&&!/^\|\s*-|Code/.test(l)).length}
  const rules=readRules(ctx.policies)
  const missingKeys=keyAccounts.filter(k=>k.required&&!keys[k.id])
@@ -104,27 +104,48 @@ export function ClientSetup(){
   if(kind==='gl'){
    let text=ctx.glCodes.trim()?ctx.glCodes:`# Chart of accounts\n\nSoftware: ${softwareName(software)}\nSource: ${source}`
    text=writeSection(text.split(/\r?\n/).filter(l=>!/^\s*\|/.test(l)).join('\n'),'Full list',glTable(rows))
-   const detected={...keys}
-   for(const k of keyAccounts)if(!detected[k.id]){const hit=rows.find(r=>k.re.test(r.name)&&glType(r.type,r.name)===k.type);if(hit)detected[k.id]=hit.code}
+   // Pick key accounts from the new chart. Keep an earlier choice only if that code is still in the chart.
+   const {picks,asks}=pickKeyAccounts(rows)
+   const detected:Record<string,string>={...picks}
+   for(const k of keyAccounts)if(!detected[k.id]&&keys[k.id]&&rows.some(r=>r.code===keys[k.id]))detected[k.id]=keys[k.id]
    setKeys(detected)
-   await act('context',{slot:'glCodes',content:text})
+   await act('context',{slot:'glCodes',content:writeSection(text,'Key accounts',keyAccountsBody(detected))})
+   await saveControls(detected,rows.find(r=>r.code===detected.bank)?.name)
+   if(asks.some(q=>!detected[q.id]))setTimeout(()=>setOpen('keys'),0)
   }else if(kind==='tax')await act('context',{slot:'policies',content:writeSection(ctx.policies,'Tax codes',taxTable(rows))})
   else await act('context',{slot:'vendors',content:writeSection(ctx.vendors,kind==='suppliers'?'Suppliers':'Customers',partyTable(rows))})
  }
  const saveDraft=()=>run(async()=>{if(!draft)return;await saveList(draft.kind,draftRows,draft.file);setDraft(null)},`Saved ${draftRows.length} rows.`)
  const saveViewed=(kind:ListKind)=>(rows:Record<string,string>[])=>run(()=>saveList(kind,rows.map(r=>({code:r.Code,name:r.Name||r.Description||'',type:r.Type||'',rate:r.Rate||''})),'edited in BookAI'),'List saved.')
 
- const saveKeys=()=>run(async()=>{
-  if(missingKeys.length)throw Error(`Pick: ${missingKeys.map(k=>k.label).join(', ')}.`)
-  await act('context',{slot:'glCodes',content:writeSection(ctx.glCodes,'Key accounts',keyAccountsBody(keys))})
-  if(keys.debtors&&state.controlAccounts?.customer!==keys.debtors)await act('control-map',{role:'customer',code:keys.debtors})
-  if(keys.creditors&&state.controlAccounts?.supplier!==keys.creditors)await act('control-map',{role:'supplier',code:keys.creditors})
-  if(keys.bank&&bankName.trim()&&state.controlAccounts?.banks?.[bankName.trim()]!==keys.bank)await act('control-map',{role:'bank',account:bankName.trim(),code:keys.bank})
- },'Key accounts saved.')
+ /** Links debtors, creditors and the main bank for bank recon and month-end checks. */
+ async function saveControls(map:Record<string,string>,bankAccountName?:string){
+  if(map.debtors&&state.controlAccounts?.customer!==map.debtors)await act('control-map',{role:'customer',code:map.debtors})
+  if(map.creditors&&state.controlAccounts?.supplier!==map.creditors)await act('control-map',{role:'supplier',code:map.creditors})
+  const label=(bankName!=='Main bank'?bankName:bankAccountName?bankLabel(bankAccountName):'').trim()
+  if(map.bank&&label&&state.controlAccounts?.banks?.[label]!==map.bank){if(label!==bankName)setBankName(label);await act('control-map',{role:'bank',account:label,code:map.bank})}
+ }
+ const saveKeys=(map=keys,msg='Key accounts saved.')=>run(async()=>{
+  const missing=keyAccounts.filter(k=>k.required&&!map[k.id])
+  if(missing.length)throw Error(`Pick: ${missing.map(k=>k.label).join(', ')}.`)
+  await act('context',{slot:'glCodes',content:writeSection(ctx.glCodes,'Key accounts',keyAccountsBody(map))})
+  await saveControls(map,accounts.find(a=>a.code===map.bank)?.name)
+ },msg)
+ /** Answering a question: save as soon as nothing required is left. */
+ const answer=(id:string,code:string)=>{const next={...keys,[id]:code};setKeys(next);if(keyAccounts.every(k=>!k.required||next[k.id]))void saveKeys(next).then(ok=>{if(ok)setOpen(null)})}
  const setRules=(next:string[])=>run(()=>act('context',{slot:'policies',content:writeRules(ctx.policies,next)}))
 
  const keysDone=steps[3].ok
  const keySummary=keyAccounts.filter(k=>keys[k.id]).map(k=>`${k.label} ${keys[k.id]}`)
+ const keyAsks=useMemo(()=>pickKeyAccounts(accounts).asks.filter(q=>!keys[q.id]),[accounts,keys])
+ const [editKeys,setEditKeys]=useState(false)
+ // Charts saved before auto-pick: save the sure picks once, so only real choices are left.
+ const autoSaved=useRef('')
+ useEffect(()=>{
+  if(!accounts.length||busy||readSection(ctx.glCodes,'Key accounts')||autoSaved.current===activeClientId)return
+  autoSaved.current=activeClientId
+  if(keyAccounts.every(k=>!k.required||keys[k.id]))void saveKeys(keys,'Key accounts picked from the chart.')
+ },[accounts.length,activeClientId,busy])
  const toggle=(id:string)=>setOpen(open===id?null:id)
  // Opened from a link (e.g. "All rules" in the Inbox): bring that row into view.
  useEffect(()=>{if(open)setTimeout(()=>document.querySelector(`[data-item="${open}"]`)?.scrollIntoView({behavior:'smooth',block:'center'}),120)},[])
@@ -201,16 +222,22 @@ export function ClientSetup(){
 
    {listKinds.filter(k=>k.id!=='tax').map(listItem)}
 
-   <Row id="keys" done={keysDone} title="Key accounts" sub={keysDone?keySummary.slice(0,3).join(' · ')+(keySummary.length>3?' …':''):accounts.length?`AI picked ${keySummary.length} from the chart. Check and save.`:'Upload the chart of accounts first'}>
-    {accounts.length>0&&<button className={`ui-btn ${keysDone?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('keys')}>{keysDone?'Edit':'Check'}</button>}
+   <Row id="keys" done={keysDone} title="Key accounts" sub={!accounts.length?'Upload the chart of accounts first':keysDone?'Picked from your chart · '+keySummary.slice(0,3).join(' · ')+(keySummary.length>3?' …':''):keyAsks.length?`${keyAsks[0].question}${keyAsks.length>1?` (+${keyAsks.length-1} more)`:''}`:'Picking from your chart…'}>
+    {accounts.length>0&&<button className={`ui-btn ${keysDone?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>{setEditKeys(keysDone);toggle('keys')}}>{keysDone?'Edit':keyAsks.length?'Answer':'Check'}</button>}
    </Row>
    {open==='keys'&&<div data-item="keys" className="ui-check-item__body">
-   {accounts.length?<div className="ui-form__grid">
+   {accounts.length&&keyAsks.length&&!editKeys?<div className="ui-filelist">
+    {keyAsks.map(q=><div key={q.id} className="ui-field">{q.question}
+     <div className="ui-chips ui-chips--wrap">{q.options.slice(0,12).map(o=><button key={o.code} disabled={busy} className={keys[q.id]===o.code?'active':''} onClick={()=>answer(q.id,o.code)}>{o.code} · {o.name}</button>)}</div>
+     {q.options.length>12&&<select className="ui-select" value={keys[q.id]||''} onChange={e=>e.target.value&&answer(q.id,e.target.value)}><option value="">More accounts…</option>{q.options.slice(12).map(o=><option key={o.code} value={o.code}>{o.code} · {o.name}</option>)}</select>}
+    </div>)}
+    <div className="ui-row"><button className="ui-btn ui-btn--ghost ui-btn--sm" onClick={()=>setEditKeys(true)}>See all key accounts</button></div>
+   </div>:accounts.length?<div className="ui-form__grid">
     {keyAccounts.map(k=><label key={k.id} className="ui-field">{k.label}{k.required?'':' (optional)'}
      <select className="ui-select" value={keys[k.id]||''} onChange={e=>setKeys({...keys,[k.id]:e.target.value})}><option value="">Choose</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>)}
     <label className="ui-field">Bank name (as on your statements)<input className="ui-input" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="Maybank"/><small className="ui-hint">Links uploaded statements to the main bank account.</small></label>
    </div>:<div className="ui-empty">Upload the chart of accounts first.</div>}
-    <div className="ui-row"><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveKeys().then(ok=>{if(ok)setOpen(null)})}>Save</button></div>
+    {(editKeys||!keyAsks.length)&&<div className="ui-row"><button className="ui-btn ui-btn--dark ui-btn--sm" disabled={busy} onClick={()=>void saveKeys().then(ok=>{if(ok)setOpen(null)})}>Save</button></div>}
    </div>}
 
    {listKinds.filter(k=>k.id==='tax').map(listItem)}
