@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
+import {SampleData} from '../components/SampleData'
 import {Check,ChevronDown,Maximize2,Plus,Trash2,Upload,UploadCloud,X} from 'lucide-react'
 import {useApp} from '../context/AppContext'
 import {useBookkeeping} from '../bookkeeping/context'
@@ -204,6 +205,7 @@ export function ClientSetup({navigate}:{navigate?:(p:PageId)=>void}={}){
 
   <div className="ui-card ui-checklist-card">
    <p className="ui-hint">Tick these off once per client. Drag each file from your computer onto its row. AI reads all of it before it touches a document.</p>
+   <div style={{marginTop:-4}}><SampleData where="setup"/></div>
 
    <Row id="company" done={steps[0].ok} title="Company and software" sub={steps[0].ok?`${company.company} · ${softwareName(software)} · SST ${company.sst_registered==='yes'?'registered':'not registered'}`:'Name, accounting software and SST'}>
     <button className={`ui-btn ${steps[0].ok?'ui-btn--ghost':'ui-btn--dark'} ui-btn--sm`} onClick={()=>toggle('company')}>{steps[0].ok?'Edit':'Fill in'}</button>
