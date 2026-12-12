@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
-import {Check,ChevronDown,LogOut,Plus,Search} from 'lucide-react'
+import {Check,ChevronDown,Compass,LogOut,Plus,Search} from 'lucide-react'
 import {localMode,useBookkeeping} from '../bookkeeping/context'
 import {useApp} from '../context/AppContext'
 import {useAuth} from '../context/AuthContext'
@@ -18,7 +18,7 @@ const nav:Array<{id:PageId;label:string}>=[
  {id:'rules',label:'Rules'},
 ]
 
-export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(page:PageId)=>void;onSignOut:()=>void;children:ReactNode}){
+export function Shell({page,setPage,onSignOut,onGuide,children}:{page:PageId;setPage:(page:PageId)=>void;onSignOut:()=>void;onGuide?:()=>void;children:ReactNode}){
  // On phones the tabs scroll sideways: keep the open tab in view.
  const navRef=useRef<HTMLElement>(null)
  useEffect(()=>{navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'center'})},[page])
@@ -60,6 +60,7 @@ export function Shell({page,setPage,onSignOut,children}:{page:PageId;setPage:(pa
     {moreOpen&&<div className="ui-menu ui-rise" role="menu">
      <div style={{padding:'8px 12px 10px',fontSize:13}}><strong style={{display:'block',fontWeight:500}}>{name}</strong><span className="ui-muted">{localMode?'Local demo · this browser only':'Signed in'}</span></div>
      <hr/>
+     {onGuide&&<button role="menuitem" onClick={()=>{setMoreOpen(false);onGuide()}}><Compass size={16}/>Setup guide</button>}
      <button role="menuitem" onClick={onSignOut}><LogOut size={16}/>Sign out</button>
     </div>}
    </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {BookkeepingProvider,useBookkeeping,localMode} from './bookkeeping/context'
 import { AppProvider } from './context/AppContext'
 import { useAuth } from './context/AuthContext'
@@ -15,6 +15,9 @@ import { ClientSetup } from './pages/ClientSetup'
 import { Rules } from './pages/Rules'
 import { ProcessorProvider } from './context/ProcessorContext'
 import { NewClient } from './components/NewClient'
+import { Onboarding } from './components/Onboarding'
+import { setupProgress } from './lib/setupProgress'
+import { supabase } from './lib/supabase'
 import type { PageId } from './types'
 import { Loader2 } from 'lucide-react'
 
@@ -25,6 +28,25 @@ function BookAIApp() {
   const book=useBookkeeping()
   const [page, setPageState] = useState<PageId>(()=>{const h=window.location.hash.slice(1);return (pages.includes(h as PageId)?h:'inbox') as PageId})
   const setPage=(p:PageId)=>{setPageState(p);if(window.location.hash!==`#${p}`)window.history.replaceState(null,'',`#${p}`)}
+  // First-login guide. Decided once per login, so it does not vanish when the checklist turns green halfway.
+  const guideKey=`bookai-onboarded:${user?.id||'local'}`
+  const [guide,setGuide]=useState<boolean|null>(null),[guideStep,setGuideStep]=useState(0),[guideAsked,setGuideAsked]=useState(false)
+  useEffect(()=>{setGuide(null);setGuideStep(0)},[user?.id])
+  useEffect(()=>{
+   // Still on the welcome screen: decide again when clients finish loading (e.g. right after sign-in).
+   if(guideAsked||(guide!==null&&!(guide&&guideStep===0))||!book.ready||(!localMode&&!user))return
+   let seen=Boolean(user?.user_metadata?.onboarded)
+   try{seen=seen||localStorage.getItem(guideKey)==='1'}catch{/* private mode */}
+   // Existing users whose client is already set up are not shown the guide.
+   const setUp=book.clients.length>0&&setupProgress(book.state.contexts).ready
+   setGuide(!seen&&!setUp)
+  },[guide,guideStep,guideAsked,book.ready,user,book.clients.length,book.state])
+  const finishGuide=(p:PageId)=>{
+   try{localStorage.setItem(guideKey,'1')}catch{/* private mode */}
+   if(!localMode&&user&&!user.user_metadata?.onboarded)void supabase.auth.updateUser({data:{onboarded:true}}).catch(()=>{})
+   setGuide(false);setGuideAsked(false);setPage(p);window.scrollTo({top:0})
+  }
+  const openGuide=()=>{setGuideAsked(true);setGuideStep(0);setGuide(true)}
 
   if (!localMode && loading) {
     return (
@@ -39,6 +61,11 @@ function BookAIApp() {
   }
 
   if(!book.ready)return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#eef0f3' }}><Loader2 size={32} className="spin" style={{ color: '#1f2de6' }} /></div>
+
+  if(guide){
+    const ob=<Onboarding step={guideStep} setStep={n=>{setGuideStep(n);window.scrollTo({top:0})}} onFinish={finishGuide}/>
+    return book.clients.length?<ProcessorProvider key={book.activeClientId}>{ob}</ProcessorProvider>:ob
+  }
 
   if(!book.clients.length) {
     return <div className="ui-center"><div className="ui-auth">
@@ -62,7 +89,7 @@ function BookAIApp() {
     }
   }
 
-  return <ProcessorProvider key={book.activeClientId}><Shell page={page} setPage={setPage} onSignOut={signOut}>{renderPage()}</Shell></ProcessorProvider>
+  return <ProcessorProvider key={book.activeClientId}><Shell page={page} setPage={setPage} onSignOut={signOut} onGuide={openGuide}>{renderPage()}</Shell></ProcessorProvider>
 }
 
 export default function App() {
