@@ -46,7 +46,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
  const checklist=[
   {ok:waiting===0,text:waiting?`${waiting} item${waiting===1?'':'s'} still in the Inbox`:'Inbox is clear',go:'inbox' as PageId},
   {ok:unmatched===0,text:unmatched?`${unmatched} bank line${unmatched===1?'':'s'} not matched yet`:'Bank lines all matched',go:'bank' as PageId},
-  {ok:blocks.length===0,text:blocks.length?`${blocks.length} document${blocks.length===1?' has':'s have'} no journal`:'Every document has a journal',go:'inbox' as PageId},
+  {ok:blocks.length===0,text:blocks.length?`${blocks.length} document${blocks.length===1?'':'s'} can't be exported yet`:'Every document is ready',go:(blocks.every(x=>x.id.startsWith('control-'))?'setup':'inbox') as PageId},
   {ok:!plan?.newSuppliers.length&&!plan?.newCustomers.length,text:plan&&(plan.newSuppliers.length+plan.newCustomers.length)?`${plan.newSuppliers.length+plan.newCustomers.length} new supplier or customer to create first`:'All suppliers and customers known',go:'setup' as PageId},
  ]
 
@@ -120,7 +120,7 @@ export function ExportPage({navigate}:{navigate:(p:PageId)=>void}){
     <div className="ui-filelist">{plan.files.map(f=><FileRow key={f.name} f={f} open={open===f.name} toggle={()=>setOpen(open===f.name?'':f.name)}/>)}</div>
     {warns.some(w=>/^(sup|cus)-/.test(w.id))&&<NewParties/>}
     {warns.filter(w=>!/^(sup|cus)-/.test(w.id)).map(w=><div key={w.id} className="ui-alert ui-alert--info">{w.text}</div>)}
-    {blocks.length>0&&<div className="ui-alert">Left out until they have a journal: {blocks.map(b=>b.text.split(' has no journal')[0]).join(', ')}.</div>}
+    {blocks.length>0&&<div className="ui-alert">Left out of the files:<ul style={{margin:'6px 0 0',paddingLeft:18}}>{blocks.map(b=><li key={b.id}>{b.text}</li>)}</ul></div>}
     {problem&&problem!==bookError&&<div className="ui-alert">{problem}</div>}
     <div className="ui-row"><button className="ui-btn ui-btn--primary ui-btn--lg" disabled={working||busy} onClick={generate}><Download size={17}/>{working?'Preparing…':`Export to ${softwareName(software)}`}</button></div>
    </div>}

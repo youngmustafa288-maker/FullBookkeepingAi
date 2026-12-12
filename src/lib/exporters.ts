@@ -58,6 +58,10 @@ export function planExport(state:BookState,software:string,documentIds:string[],
  for(const d of docs){
   const j=journalFor.get(d.id)
   if(!j){issues.push({id:`nojournal-${d.id}`,level:'block',text:`${d.reference} (${d.party}) has no journal yet. Approve it with a journal in the Inbox first.`});continue}
+  // Invoice-style files list only the non-control lines. If the receivable, payable or bank account
+  // is not set in Client setup, that line slips in too and the document exports at double its amount.
+  const lineFiles=['xero','quickbooks','sql-account','autocount'].includes(software)&&(isPurchase(d.kind)||isSales(d.kind))
+  if(lineFiles){const sum=bodyLines(state,d,j).reduce((n,l)=>n+l.amount,0);if(sum!==d.amount){issues.push({id:`control-${d.id}`,level:'block',text:`${d.reference} (${d.party}) would export as ${major(sum)} instead of ${major(d.amount)}. Set the receivable, payable and bank accounts in Client setup, or fix its journal.`});continue}}
   ready.push({doc:d,journal:j})
  }
  const stamp=new Date().toISOString().slice(0,10)
