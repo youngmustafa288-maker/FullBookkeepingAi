@@ -14,6 +14,6 @@ export function SampleData({where}:{where:'inbox'|'setup'}){
  }
  return <span className="ui-small ui-muted" style={{display:'inline-flex',flexWrap:'wrap',alignItems:'center',gap:6}}>
   <button type="button" className="ui-link" onClick={get} disabled={state==='busy'} style={{display:'inline-flex',alignItems:'center',gap:4}}>{state==='busy'?<Loader2 size={13} className="ui-spin"/>:<Download size={13}/>}Try with sample data</button>
-  <span>{state==='busy'?'Downloading (17 MB)…':state==='done'?'Saved to your Downloads. Unzip it, then drop the files in 1-Client-setup on Client setup and the files in 2-Documents on the Inbox.':state==='error'?'Could not download. Try again.':where==='setup'?'Sample company with setup files, documents and a bank statement.':'Sample company: setup files, 31 documents and a bank statement.'}</span>
+  <span>{state==='busy'?'Downloading (17 MB)…':state==='done'?'Saved to your Downloads. Unzip it, then drop the files in 1-Client-setup on Client setup and the files in 2-Documents on the Inbox. 3-Answer-sheet shows the right results.':state==='error'?'Could not download. Try again.':where==='setup'?'Sample company with setup files, documents and a bank statement.':'Sample company: setup files, 31 documents and a bank statement.'}</span>
  </span>
 }
