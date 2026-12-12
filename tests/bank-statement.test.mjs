@@ -77,3 +77,18 @@ test('proposed amounts and references must be on the document',async()=>{
  assert.deepEqual(sourceWarnings([{type:'document',payload:{amount:'8400',reference:'INV-1088'}}],'Full payment for invoice INV-1088 Amount paid 8,400.00'),[])
  assert.deepEqual(sourceWarnings([{type:'document',payload:{amount:'23.4',reference:'A-2291'}}],'{"total": 23.4, "reference": "A-2291", "merchant": "KOPI PAGI"}'),[])
 })
+
+test('reads Maybank statements that say BEGINNING BALANCE and ENDING BALANCE',()=>{
+ const text=`Maybank Islamic Berhad
+ACCOUNT NUMBER : 5640-8821-3349
+ENTRY DATE  TRANSACTION DESCRIPTION  TRANSACTION AMOUNT  STATEMENT BALANCE
+            BEGINNING BALANCE                                    15,420.00
+ 02/10/26   DUITNOW QR SETTLEMENT - POS W1 [POS-1002]  3,680.50+  19,100.50
+ 03/10/26   IBG TRF - XYZ FRESH SUPPLY SDN BHD [INV-88412]  418.60-  18,681.90
+            ENDING BALANCE :                                     18,681.90`
+ const s=parseStatement(text)
+ assert.ok(s)
+ assert.equal(s.opening,1542000);assert.equal(s.closing,1868190)
+ assert.deepEqual(s.rows.map(r=>r.amount),[368050,-41860])
+ assert.equal(s.accountNo,'5640-8821-3349')
+})

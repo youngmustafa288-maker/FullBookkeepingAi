@@ -34,16 +34,16 @@ function linesFromJson(text){
   if(!node||typeof node!=='object')return
   const entries=Object.entries(node)
   const date=entries.map(([,v])=>v).find(v=>typeof v==='string'&&DATE.test(v))
-  const balance=entries.find(([k,v])=>/balance/i.test(k)&&!/opening|closing/i.test(k)&&money(v)!==null)
+  const balance=entries.find(([k,v])=>/balance/i.test(k)&&!/opening|closing|beginning|ending/i.test(k)&&money(v)!==null)
   if(date&&balance){
    const desc=entries.filter(([k,v])=>typeof v==='string'&&v!==date&&money(v)===null&&/desc|particular|detail|narrat|transaction|reference|remark|payee/i.test(k)).map(([,v])=>v).join(' ')
    const amounts=entries.filter(([k,v])=>k!==balance[0]&&/debit|credit|withdraw|deposit|amount|money|\bdr\b|\bcr\b/i.test(k)&&money(v)!==null&&Number(money(v))!==0).map(([,v])=>money(v))
-   lines.push(/opening|brought forward/i.test(desc)?`OPENING BALANCE ${money(balance[1])}`:/closing|carried forward/i.test(desc)?`CLOSING BALANCE ${money(balance[1])}`:`${date} ${desc} ${amounts.join(' ')} ${money(balance[1])}`)
+   lines.push(/opening|beginning|brought forward/i.test(desc)?`OPENING BALANCE ${money(balance[1])}`:/closing|ending|carried forward/i.test(desc)?`CLOSING BALANCE ${money(balance[1])}`:`${date} ${desc} ${amounts.join(' ')} ${money(balance[1])}`)
    return
   }
   for(const [k,v] of entries){
-   if(/opening/i.test(k)&&money(v)!==null)lines.push(`OPENING BALANCE ${money(v)}`)
-   else if(/closing/i.test(k)&&money(v)!==null)lines.push(`CLOSING BALANCE ${money(v)}`)
+   if(/opening|beginning/i.test(k)&&money(v)!==null)lines.push(`OPENING BALANCE ${money(v)}`)
+   else if(/closing|ending/i.test(k)&&money(v)!==null)lines.push(`CLOSING BALANCE ${money(v)}`)
    else if(typeof v==='string'&&/bank/i.test(k+v)&&/bank|berhad|bhd/i.test(v)&&!/statement/i.test(v)&&v.length<80)lines.push(v)
    else if(typeof v==='string'&&/account/i.test(k)&&/^[\d-]{6,}$/.test(v.trim()))lines.push(`Account: ${v.trim()}`)
    else walk(v)
@@ -70,8 +70,8 @@ export function parseStatement(text){
   const line=lines[li]
   // Balance lines: the last number on the line, decimals or not (Excel gives 48250).
   const nums=[...line.replace(DATE,' ').matchAll(/\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?/g)].map(m=>m[0])
-  if(/opening balance|balance b\/?f|brought forward/i.test(line)&&nums.length){opening=cents(nums[nums.length-1]);continue}
-  if(/closing balance|balance c\/?f|carried forward/i.test(line)&&nums.length){closing=cents(nums[nums.length-1]);continue}
+  if(/opening balance|beginning balance|balance b\/?f|brought forward|baki awal/i.test(line)&&nums.length){opening=cents(nums[nums.length-1]);continue}
+  if(/closing balance|ending balance|balance c\/?f|carried forward|baki akhir/i.test(line)&&nums.length){closing=cents(nums[nums.length-1]);continue}
   // Spreadsheet rows (Excel/CSV): each cell is its own value, so whole-number amounts like 48250 are fine.
   const cells=splitCells(raw[li],sep)
   if(cells){
