@@ -1,0 +1,32 @@
+name: AI test on the sample pack (uses OpenRouter credit)
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Only the first N documents (0 = all)
+        type: string
+        default: '0'
+permissions:
+  contents: read
+jobs:
+  ai-pack-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/ai-pack-test.ts
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOOKKEEPING_MODEL: ${{ vars.BOOKKEEPING_MODEL || 'deepseek/deepseek-v4-flash' }}
+          OCR_MODEL: ${{ vars.OCR_MODEL || 'qwen/qwen3-vl-30b-a3b-instruct' }}
+          PACK_LIMIT: ${{ inputs.limit }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-pack-report
+          path: ai-pack-report.md
