@@ -28,7 +28,7 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  const [messages,setMessages]=useState<ChatMessage[]>([]),[processing,setProcessing]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[failed,setFailed]=useState<FailedFile[]>([]),[lastModel,setLastModel]=useState(''),[batch,setBatch]=useState<Batch|null>(null)
  const stopRef=useRef(false),busy=useRef(false),history=useRef<ChatMessage[]>([]),sources=useRef<{filename:string;data:unknown;evidence:string}[]>([])
  const push=(m:ChatMessage)=>{history.current=[...history.current,m].slice(-40);setMessages(history.current)}
- const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string;sourceText?:string;thread?:{from:'ai'|'you';text:string}[]},withHistory=true,replaces='',toChat=false)=>{
+ const ask=async(task:string,input:unknown,source?:{evidence:string;filename:string;mimeType:string;note?:string;sourceText?:string;fileHash?:string;thread?:{from:'ai'|'you';text:string}[]},withHistory=true,replaces='',toChat=false)=>{
   // Uploaded files are read on their own: earlier chat is not sent, so each file costs the same.
   const response=await processDocument({task,companyId:activeClientId,ocrData:input,conversation:withHistory?history.current.slice(-20):[]})
   setLastModel(response.model_used||'')
@@ -49,10 +49,10 @@ export function ProcessorProvider({children}:{children:ReactNode}){
  /** Reads one file (OCR, then AI) and makes its card. Used by uploads and by "Check again" on a single card. */
  const readFile=async(file:File,task:string,note:string,replaces:string,onChecking?:()=>void)=>{
   const ready=await readyForUpload(file)
-  const mime=mimeFor(ready),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
+  const mime=mimeFor(ready),fileHash=await hashFile(file),extracted=await runOCR(await fileToBase64(ready),mime,activeClientId,ready.name)
   sources.current=[...sources.current,{filename:file.name,data:extracted.data,evidence:extracted.evidence}].slice(-3)
   onChecking?.()
-  return await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note,sourceText:String((extracted.data as {rawText?:unknown})?.rawText||'').slice(0,4000)},false,replaces)
+  return await ask(task,{filename:file.name,extracted:extracted.data,evidence:extracted.evidence,...(note?{user_note:note}:{})},{filename:file.name,evidence:extracted.evidence,mimeType:mime,note,sourceText:String((extracted.data as {rawText?:unknown})?.rawText||'').slice(0,4000),fileHash},false,replaces)
  }
  const upload=async(input:FileList|File[],task='auto',note='',replaceIds:string[]=[])=>{
   note=note.trim().slice(0,1000)
@@ -126,6 +126,11 @@ export function ProcessorProvider({children}:{children:ReactNode}){
   finally{busy.current=false;setProcessing(false);setStage('')}
  }
  return <Context.Provider value={{messages,processing,stage,progress,failed,lastModel,upload,recheck,send,clearFailed:()=>setFailed([]),batch,clearBatch:()=>setBatch(null),stop:()=>{stopRef.current=true;setBatch(b=>b&&!b.done?{...b,stopping:true}:b)}}}>{children}</Context.Provider>
+}
+/** Fingerprint of the file's bytes: the same file uploaded twice is caught by code, not AI. */
+async function hashFile(file:File){
+ try{const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('')}
+ catch{return ''}
 }
 /** What the AI decided a file is, in a few words. */
 function describe(result:Record<string,unknown>):Partial<BatchFile>{

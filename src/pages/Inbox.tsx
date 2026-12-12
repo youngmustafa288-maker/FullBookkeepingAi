@@ -253,7 +253,7 @@ function InboxRow({item,index,open,done,exported,fresh,onToggle,onReview,onAppro
    </div>
    {big&&item.evidence&&<DocViewer evidence={item.evidence} title={item.filename} onClose={()=>setBig(false)}/>}
    <div style={{flex:'1 1 320px',minWidth:0,display:'flex',flexDirection:'column',gap:14}}>
-    <div className="ui-row"><span className="ui-tag">{singularFor(item.kind)}</span>{item.confidence!==null&&<span className="ui-tag">{item.confidence}% sure</span>}<span className={`ui-tag ${item.exception&&!done?'ui-tag--accent':''}`}>{status}</span></div>
+    <div className="ui-row"><span className="ui-tag">{singularFor(item.kind)}</span>{item.confidence!==null&&!item.exception&&!item.options?.length&&!/\?/.test(item.explanation||'')&&<span className="ui-tag">{item.confidence}% sure</span>}<span className={`ui-tag ${item.exception&&!done?'ui-tag--accent':''}`}>{status}</span></div>
     <dl className="ui-fields">
      {item.party&&item.party!=='Bookkeeping case'&&<><dt>Party</dt><dd>{item.party}</dd></>}
      {item.reference&&<><dt>Reference</dt><dd>{item.reference}</dd></>}
