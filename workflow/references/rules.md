@@ -34,6 +34,7 @@ Proof only (link as evidence, never create an entry): purchase order, goods rece
 - Deposit received before delivery is not a sale yet.
 - A receipt can be money paid out or money received: decide which before anything else.
 - Staff claim: record the cost once; the reimbursement clears the claim.
+- Handwritten notes and stamps are evidence: mention them. If a note disagrees with the print ("Staff claim" but paid by card), name both in your question.
 - Transfers between own accounts, loans and owner money are not income or expense.
 - Mixed business and private: split it or ask.
 - Wrong company on the document, closed period or unreadable text: block and say why.
