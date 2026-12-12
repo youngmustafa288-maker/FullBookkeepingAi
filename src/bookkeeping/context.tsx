@@ -13,6 +13,8 @@ const colors=['#1f2de6','#e8a33d','#0b0c0e','#d9442f','#2f9e6f','#7a5af8']
 export function clientCard(id:string,name:string,currency:string,taxRegime:'SST'|'Exempt',i:number):Client{
  return {id,name,shortName:name.split(' ').filter(Boolean).map(v=>v[0]).join('').slice(0,2).toUpperCase()||'CO',color:colors[i%colors.length],status:'attention',currency,taxRegime,entityNumber:''}
 }
+const activeKey='bookai-active-client'
+const savedClient=()=>{try{return localStorage.getItem(activeKey)||''}catch{return ''}}
 function localClients():Client[]{try{return JSON.parse(localStorage.getItem(localClientsKey)||'[]')}catch{return []}}
 function load(id:string):BookState { try { const text=localStorage.getItem(key(id));if(text){const value=JSON.parse(text);if(value.version===1)return {...newState(),...value}} }catch{/* Keep an invalid saved file intact; start an empty in-memory workspace. */}return newState() }
 async function request(body?:unknown) {
@@ -32,7 +34,9 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
  const [activeClientId,setActive]=useState(localMode?exampleClients[0].id:'')
  const [states,setStates]=useState<Record<string,BookState>>(()=>localMode?Object.fromEntries([...exampleClients,...localClients()].map(c=>[c.id,load(c.id)])):{})
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(localMode)
- useEffect(()=>{if(localMode)return;let active=true;const refresh=async()=>{try{const data=await request();if(active){setClients(data.clients);setStates(Object.fromEntries(Object.entries(data.states).map(([id,value])=>[id,{...newState(),...(value as BookState)}])));setActive(old=>old||data.clients[0]?.id||'');setError('');setReady(true)}}catch(e){if(active){setError(e instanceof Error?e.message:'Connection failed');setReady(true)}}};void refresh();let userId:string|null|undefined;void supabase.auth.getSession().then(({data})=>{userId=data.session?.user.id??null});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(event==='SIGNED_OUT'){userId=null;setClients([]);setStates({});setActive('');setReady(true);return}if(event!=='SIGNED_IN'||next===userId)return;userId=next;setReady(false);setClients([]);setStates({});setActive('');setTimeout(()=>void refresh(),0)});return()=>{active=false;subscription.unsubscribe()}},[])
+ useEffect(()=>{if(localMode)return;let active=true;const refresh=async()=>{try{const data=await request();if(active){setClients(data.clients);setStates(Object.fromEntries(Object.entries(data.states).map(([id,value])=>[id,{...newState(),...(value as BookState)}])));setActive(old=>{if(old)return old;const saved=savedClient();return data.clients.some((c:Client)=>c.id===saved)?saved:data.clients[0]?.id||''});setError('');setReady(true)}}catch(e){if(active){setError(e instanceof Error?e.message:'Connection failed');setReady(true)}}};void refresh();let userId:string|null|undefined;void supabase.auth.getSession().then(({data})=>{userId=data.session?.user.id??null});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(event==='SIGNED_OUT'){userId=null;setClients([]);setStates({});setActive('');setReady(true);return}if(event!=='SIGNED_IN'||next===userId)return;userId=next;setReady(false);setClients([]);setStates({});setActive('');setTimeout(()=>void refresh(),0)});return()=>{active=false;subscription.unsubscribe()}},[])
+ // Remember the open client so a page refresh keeps it.
+ const pick=(id:string)=>{setActive(id);try{localStorage.setItem(activeKey,id)}catch{/* storage blocked */}}
  const state=states[activeClientId]||newState()
  const statesRef=useRef(states);statesRef.current=states
  const pendingRequest=useRef<{signature:string;id:string}|null>(null)
@@ -81,11 +85,11 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
    if(localMode){
     const card=clientCard(`local-${crypto.randomUUID().slice(0,8)}`,name,input.currency,input.taxRegime,clients.length)
     const saved=[...localClients(),card];localStorage.setItem(localClientsKey,JSON.stringify(saved))
-    setClients(list=>[...list,card]);setStates(old=>({...old,[card.id]:newState()}));setActive(card.id);return card.id
+    setClients(list=>[...list,card]);setStates(old=>({...old,[card.id]:newState()}));pick(card.id);return card.id
    }
    const {created}=await request({create:{name,currency:input.currency,taxRegime:input.taxRegime}})
    const data=await request()
-   setClients(data.clients);setStates(Object.fromEntries(Object.entries(data.states).map(([id,value])=>[id,{...newState(),...(value as BookState)}])));setActive(created)
+   setClients(data.clients);setStates(Object.fromEntries(Object.entries(data.states).map(([id,value])=>[id,{...newState(),...(value as BookState)}])));pick(created)
    return created as string
   }catch(e){const message=e instanceof Error?e.message:'Could not create the client.';setError(message);throw e}finally{setBusy(false)}
  }
@@ -98,6 +102,6 @@ export function BookkeepingProvider({children}:{children:ReactNode}) {
   else await request({rename:{companyId:id,name}})
   setClients(list=>list.map(c=>c.id===id?{...c,name}:c))
  }
- return <Context.Provider value={{createClient,renameClient,clients,activeClientId,setActiveClientId:setActive,state,act,error,busy,ready}}>{children}</Context.Provider>
+ return <Context.Provider value={{createClient,renameClient,clients,activeClientId,setActiveClientId:pick,state,act,error,busy,ready}}>{children}</Context.Provider>
 }
 export function useBookkeeping(){const value=useContext(Context);if(!value)throw Error('BookkeepingProvider is required');return value}
