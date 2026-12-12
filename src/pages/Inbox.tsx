@@ -144,7 +144,7 @@ export function Inbox({navigate}:{navigate:(p:PageId)=>void}){
      <div style={{fontSize:26,fontWeight:500,letterSpacing:'-.03em'}}>Drop documents here</div>
      <div className="ui-muted" style={{fontSize:14,lineHeight:1.5}}>Receipts, bills, invoices and bank statements, any month, all mixed together. AI sorts them by type and month.</div>
      <div className="ui-row"><button className="ui-btn ui-btn--primary ui-touch" onClick={()=>cameraRef.current?.click()}><Camera size={16}/>Take photo</button><button className="ui-btn ui-btn--dark" onClick={()=>fileRef.current?.click()}><Upload size={16}/>Browse files</button><span className="ui-small" style={{color:'var(--faint)'}}>PDF · JPG · PNG · XLSX · CSV · up to 3 MB each</span></div>
-     {!state.documents.length&&!state.cases.length&&<span className="ui-small ui-muted">No documents yet? <a href="/samples/ABC-Company-Oct-2026-sample-pack.zip" download style={{color:'var(--accent)',fontWeight:500}}>Try with sample documents</a> (23 receipts and invoices + 1 bank statement). Unzip, then drop them here.</span>}
+     {!state.documents.length&&!state.cases.length&&<span className="ui-small ui-muted">No documents yet? <a href="/samples/ABC-Company-Oct-2026-sample-pack.zip" download style={{color:'var(--accent)',fontWeight:500}}>Try with sample documents</a> (31 documents + 1 bank statement). Unzip, then drop them here.</span>}
     </>}
    </div>
   </div>}
